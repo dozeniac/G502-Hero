@@ -60,6 +60,17 @@ impl Receiver {
         Err(last_error.unwrap_or_else(|| anyhow!("No reply from the receiver")))
     }
 
+    /// The whole status reply, for debugging unknown fields.
+    pub fn raw_status(&mut self) -> Result<Vec<u8>> {
+        let seq = self.next_seq();
+        self.send(&protocol::status_request(seq))?;
+        sleep(REPLY_DELAY);
+        let mut reply = [0u8; REPORT_LEN];
+        reply[0] = REPORT_ID;
+        let n = self.dev.get_feature_report(&mut reply).context("Reading from the receiver failed")?;
+        Ok(reply[..n].to_vec())
+    }
+
     fn try_status(&mut self) -> Result<Status> {
         let seq = self.next_seq();
         self.send(&protocol::status_request(seq))?;

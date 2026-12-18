@@ -42,15 +42,23 @@ pub fn save_profile(
     hotkey: Option<String>,
 ) -> CmdResult {
     let hotkey = clean_hotkey(hotkey)?;
+    let was_active;
     {
         let mut store = state.store.lock().unwrap();
         let mut next = store.clone();
+        let stages_changed = old_name.as_deref().and_then(|o| store.profiles.get(o)).is_none_or(|p| p.stages != stages);
         next.upsert(old_name.as_deref(), &name, Profile { hotkey, ..Profile::new(stages) }).map_err(err)?;
         next.fill_missing_colors(palette::SLOTS);
         actions::save_store(&app, &next).map_err(err)?;
+        was_active = stages_changed && next.active.as_deref() == Some(name.as_str());
         *store = next;
     }
     hotkeys::register_all(&app);
+    // The active profile is what the mouse should have: new stages go to the mouse right away,
+    // otherwise the editor would say "Active" while the mouse still runs the old ones.
+    if was_active {
+        actions::spawn(move |app| actions::apply_profile(app, &name));
+    }
     ok(&app)
 }
 

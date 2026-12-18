@@ -126,10 +126,12 @@ async function save() {
   const stages = d.stages.slice(0, d.count);
   const name = d.name.trim();
   try {
+    const stagesChanged = !d.originalName || d.count !== d.base.stages.length || stages.some((v, i) => v !== d.base.stages[i]);
     const snap = await api.saveProfile(d.originalName, name, stages, d.hotkey || null);
     ui.draft = draftFrom(snap.profiles.find((p) => p.name === name));
     onSnapshot(snap);
-    toast(`Saved ${name}.`);
+    // Saving the active profile also writes it to the mouse (done by the backend).
+    toast(snap.active === name && stagesChanged ? `Saved ${name} and sent it to the mouse.` : `Saved ${name}.`);
     return true;
   } catch (e) {
     toast(String(e), "error");
