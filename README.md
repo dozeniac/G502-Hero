@@ -1,0 +1,59 @@
+# dm220
+
+Command-line DPI profiles for the **Deltaco Gaming DM220** wireless mouse (receiver USB `248A:5B2F`), as a replacement for Deltaco's own app.
+
+## Install
+
+```powershell
+cargo install --path .
+```
+
+## Use
+
+```powershell
+dm220 status                          # firmware, battery, active profile
+dm220 list                            # saved profiles (* = active)
+dm220 save aim 400 800 1200 --apply   # save a profile (1-5 stages) and write it
+dm220 apply factory                   # write a saved profile
+dm220 next                            # cycle to the next profile (bind it to a hotkey)
+dm220 set 800 1600 3200               # write stages without saving
+dm220 delete aim
+dm220 dpis                            # every DPI the sensor supports
+```
+
+Stages are in DPI-button order. With fewer than 5 values, the remaining stages are switched off.
+Profiles live in `%APPDATA%\dm220\profiles.toml` and can be edited by hand.
+
+Valid DPI: **200-2400 and 3000-4800**, steps of 100. The sensor has no 2500-2900.
+
+## Protocol
+
+Found by logging the official app's `HidD_SetFeature`/`HidD_GetFeature` calls with `tools/hidspy`.
+
+All commands are 33-byte feature reports on the vendor collection (usage page `0xFF00`, report ID `0x0C`):
+
+| Byte | Meaning |
+|---|---|
+| 0 | `0x0C` report ID |
+| 1 | `0x01` |
+| 2 | command |
+| 3 | `0x00` (status in replies) |
+| 4 | sequence number |
+| 5.. | payload |
+
+- **Status** `0x20`, no payload. Read the reply with GetFeature: bytes 8-12 = ASCII firmware id (`M8382`), byte 18 = battery %.
+- **DPI stages** `0x05`, payload `01 12 35 <mask> <s1 lo> <s1 hi> ... <s5 lo> <s5 hi>`.
+  `mask` bit n enables stage n (`0x1F` = all 5). Each stage code: `dpi/100 - 1` up to 2400, `dpi/100 - 6` from 3000. The high byte is always 0 in the app.
+
+The mouse does not report its stored stages, so `dm220` remembers the last applied profile itself.
+
+## tools/hidspy
+
+A 32-bit `hid.dll` proxy that logs feature reports to `hidspy.log`. To capture another feature:
+
+```powershell
+cd tools/hidspy
+cargo build --release --target i686-pc-windows-msvc
+```
+
+Copy the Deltaco app folder somewhere writable, put the built `hid.dll` next to its exe, run the copy (close the installed one first: it allows only one instance), change a setting, read `hidspy.log`.
