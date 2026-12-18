@@ -1,6 +1,8 @@
 //! Named DPI profiles, saved as TOML in the user's config folder
-//! (`%APPDATA%\dm220\profiles.toml` on Windows).
+//! (`%APPDATA%\dm220\profiles.toml` on Windows). Shared by the CLI and the desktop app, so a
+//! profile saved in one shows up in the other.
 
+use crate::protocol;
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -8,20 +10,72 @@ use std::path::PathBuf;
 
 const APP_DIR: &str = "dm220";
 const FILE_NAME: &str = "profiles.toml";
+/// Hotkeys handed out to profiles that have none: Ctrl+Alt+1 ... Ctrl+Alt+9.
+const AUTO_HOTKEY_PREFIX: &str = "Ctrl+Alt+";
+const AUTO_HOTKEY_SLOTS: u32 = 9;
+const DEFAULT_NEXT_HOTKEY: &str = "Ctrl+Alt+0";
+pub const MAX_NAME_LEN: usize = 32;
 
-#[derive(Debug, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Store {
     /// Name of the profile last written to the mouse.
     #[serde(default)]
     pub active: Option<String>,
+    /// Hotkey that cycles to the next profile. `None` = no hotkey.
+    #[serde(default = "default_next_hotkey")]
+    pub next_hotkey: Option<String>,
     #[serde(default)]
     pub profiles: BTreeMap<String, Profile>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+fn default_next_hotkey() -> Option<String> {
+    Some(DEFAULT_NEXT_HOTKEY.into())
+}
+
+impl Default for Store {
+    fn default() -> Self {
+        Self { active: None, next_hotkey: default_next_hotkey(), profiles: BTreeMap::new() }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Profile {
-    /// DPI per stage, in the order the DPI button cycles through them.
+    /// DPI per stage, in the order the DPI button cycles through them (1 to 5 stages).
     pub stages: Vec<u32>,
+    /// Global hotkey that applies this profile, e.g. "Ctrl+Alt+1".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hotkey: Option<String>,
+    /// Colour slot in the desktop app's palette, fixed once given so a profile keeps its colour.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<usize>,
+}
+
+impl Profile {
+    pub fn new(stages: Vec<u32>) -> Self {
+        Self { stages, hotkey: None, color: None }
+    }
+
+    /// Checks every stage before anything is saved or sent, so a typo never half-writes the mouse.
+    pub fn validate(&self) -> Result<()> {
+        if self.stages.is_empty() || self.stages.len() > protocol::STAGE_COUNT {
+            bail!("A profile needs 1 to {} stages.", protocol::STAGE_COUNT);
+        }
+        for &dpi in &self.stages {
+            protocol::dpi_to_code(dpi).map_err(anyhow::Error::msg)?;
+        }
+        Ok(())
+    }
+}
+
+pub fn validate_name(name: &str) -> Result<()> {
+    let trimmed = name.trim();
+    if trimmed.is_empty() {
+        bail!("Give the profile a name.");
+    }
+    if trimmed.chars().count() > MAX_NAME_LEN {
+        bail!("Keep the name to {MAX_NAME_LEN} characters or fewer.");
+    }
+    Ok(())
 }
 
 impl Store {
@@ -48,20 +102,224 @@ impl Store {
             .with_context(|| format!("Writing {}", path.display()))
     }
 
-    /// Starter profiles so `apply` works right away.
+    /// Starter profiles so the tools work right away.
     fn with_defaults() -> Self {
         let mut s = Self::default();
         // Deltaco's factory stages, per the DM220 manual.
-        s.profiles.insert("factory".into(), Profile { stages: vec![400, 800, 1600, 2400, 4800] });
+        s.profiles.insert("factory".into(), Profile::new(vec![400, 800, 1600, 2400, 4800]));
         // The stages this mouse had before the tool existed.
-        s.profiles.insert("original".into(), Profile { stages: vec![300, 400, 500, 700, 800] });
+        s.profiles.insert("original".into(), Profile::new(vec![300, 400, 500, 700, 800]));
+        s.fill_missing_hotkeys();
         s
     }
 
     pub fn get(&self, name: &str) -> Result<&Profile> {
         match self.profiles.get(name) {
             Some(p) => Ok(p),
-            None => bail!("No profile named '{name}'. Run `dm220 list` to see them."),
+            None => bail!("No profile named '{name}'."),
         }
+    }
+
+    /// Profile names in display order: alphabetical, ignoring case.
+    pub fn names_sorted(&self) -> Vec<String> {
+        let mut names: Vec<String> = self.profiles.keys().cloned().collect();
+        names.sort_by_key(|n| (n.to_lowercase(), n.clone()));
+        names
+    }
+
+    /// Gives every profile without a colour the least used of `slots` palette colours.
+    /// Returns true if anything changed.
+    pub fn fill_missing_colors(&mut self, slots: usize) -> bool {
+        let mut changed = false;
+        for name in self.names_sorted() {
+            if self.profiles[&name].color.is_some_and(|c| c < slots) {
+                continue;
+            }
+            let mut uses = vec![0usize; slots];
+            for c in self.profiles.values().filter_map(|p| p.color).filter(|c| *c < slots) {
+                uses[c] += 1;
+            }
+            let least = (0..slots).min_by_key(|&i| (uses[i], i)).unwrap_or(0);
+            self.profiles.get_mut(&name).unwrap().color = Some(least);
+            changed = true;
+        }
+        changed
+    }
+
+    /// Every hotkey in use, normalised for comparison.
+    fn used_hotkeys(&self) -> Vec<String> {
+        self.profiles
+            .values()
+            .filter_map(|p| p.hotkey.as_deref())
+            .chain(self.next_hotkey.as_deref())
+            .map(normalise_hotkey)
+            .collect()
+    }
+
+    /// Gives every profile without a hotkey the first free Ctrl+Alt+<digit>. Returns true if
+    /// anything changed. Profiles whose hotkey was cleared on purpose (empty string) are skipped.
+    pub fn fill_missing_hotkeys(&mut self) -> bool {
+        let mut used = self.used_hotkeys();
+        let mut changed = false;
+        let names = self.names_sorted();
+        for name in names {
+            if self.profiles[&name].hotkey.is_some() {
+                continue;
+            }
+            let free = (1..=AUTO_HOTKEY_SLOTS)
+                .map(|n| format!("{AUTO_HOTKEY_PREFIX}{n}"))
+                .find(|k| !used.contains(&normalise_hotkey(k)));
+            if let Some(key) = free {
+                used.push(normalise_hotkey(&key));
+                self.profiles.get_mut(&name).unwrap().hotkey = Some(key);
+                changed = true;
+            }
+        }
+        changed
+    }
+
+    /// Returns the name of another profile (or "next profile") that already uses `hotkey`.
+    pub fn hotkey_owner(&self, hotkey: &str, except_profile: Option<&str>) -> Option<String> {
+        let wanted = normalise_hotkey(hotkey);
+        if self.next_hotkey.as_deref().map(normalise_hotkey).as_deref() == Some(wanted.as_str()) {
+            return Some("Next profile".into());
+        }
+        self.profiles
+            .iter()
+            .filter(|(n, _)| Some(n.as_str()) != except_profile)
+            .find(|(_, p)| p.hotkey.as_deref().map(normalise_hotkey).as_deref() == Some(wanted.as_str()))
+            .map(|(n, _)| n.clone())
+    }
+
+    /// Inserts or replaces a profile; `old_name` renames it and keeps it active if it was.
+    pub fn upsert(&mut self, old_name: Option<&str>, name: &str, profile: Profile) -> Result<()> {
+        validate_name(name)?;
+        profile.validate()?;
+        let name = name.trim().to_string();
+        let renaming = old_name.is_some_and(|o| o != name);
+        if (renaming || old_name.is_none()) && self.profiles.contains_key(&name) {
+            bail!("A profile named '{name}' already exists.");
+        }
+        if let Some(key) = profile.hotkey.as_deref().filter(|k| !k.is_empty())
+            && let Some(owner) = self.hotkey_owner(key, old_name)
+        {
+            bail!("{key} is already used by '{owner}'.");
+        }
+        let mut profile = profile;
+        if profile.color.is_none() {
+            profile.color = old_name.and_then(|o| self.profiles.get(o)).and_then(|p| p.color);
+        }
+        if let Some(old) = old_name.filter(|_| renaming) {
+            self.profiles.remove(old);
+            if self.active.as_deref() == Some(old) {
+                self.active = Some(name.clone());
+            }
+        }
+        self.profiles.insert(name, profile);
+        Ok(())
+    }
+
+    /// Sets the next-profile hotkey; `Some("")` means cleared on purpose.
+    pub fn set_next_hotkey(&mut self, hotkey: Option<String>) -> Result<()> {
+        if let Some(key) = hotkey.as_deref().filter(|k| !k.is_empty()) {
+            let wanted = normalise_hotkey(key);
+            if let Some((owner, _)) = self
+                .profiles
+                .iter()
+                .find(|(_, p)| p.hotkey.as_deref().map(normalise_hotkey).as_deref() == Some(wanted.as_str()))
+            {
+                bail!("{key} is already used by '{owner}'.");
+            }
+        }
+        self.next_hotkey = hotkey;
+        Ok(())
+    }
+
+    pub fn remove(&mut self, name: &str) -> Result<()> {
+        if self.profiles.remove(name).is_none() {
+            bail!("No profile named '{name}'.");
+        }
+        if self.active.as_deref() == Some(name) {
+            self.active = None;
+        }
+        Ok(())
+    }
+
+    /// The profile after the active one, alphabetically, wrapping around.
+    pub fn next_name(&self) -> Option<String> {
+        let names = self.names_sorted();
+        let current = self.active.as_ref().and_then(|a| names.iter().position(|n| n == a));
+        names.get(current.map_or(0, |i| (i + 1) % names.len())).cloned()
+    }
+}
+
+/// "ctrl + ALT+1" and "Ctrl+Alt+1" are the same hotkey.
+pub fn normalise_hotkey(hotkey: &str) -> String {
+    let mut parts: Vec<String> = hotkey
+        .split('+')
+        .map(|p| p.trim().to_ascii_uppercase())
+        .map(|p| match p.as_str() {
+            "CONTROL" => "CTRL".into(),
+            "OPTION" => "ALT".into(),
+            _ => p,
+        })
+        .filter(|p| !p.is_empty())
+        .collect();
+    let key = parts.pop().unwrap_or_default();
+    parts.sort();
+    parts.push(key);
+    parts.join("+")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn missing_hotkeys_get_free_slots() {
+        let mut s = Store::default();
+        s.profiles.insert("a".into(), Profile { hotkey: Some("ctrl+alt+1".into()), ..Profile::new(vec![400]) });
+        s.profiles.insert("b".into(), Profile::new(vec![800]));
+        s.profiles.insert("c".into(), Profile { hotkey: Some(String::new()), ..Profile::new(vec![800]) });
+        assert!(s.fill_missing_hotkeys());
+        assert_eq!(s.profiles["b"].hotkey.as_deref(), Some("Ctrl+Alt+2"));
+        assert_eq!(s.profiles["c"].hotkey.as_deref(), Some(""));
+    }
+
+    #[test]
+    fn hotkey_conflicts_and_renames() {
+        let mut s = Store::with_defaults();
+        let taken = Profile { hotkey: Some("Alt+Ctrl+1".into()), ..Profile::new(vec![400]) };
+        assert!(s.upsert(None, "new", taken).is_err());
+        s.active = Some("factory".into());
+        let p = s.profiles["factory"].clone();
+        s.upsert(Some("factory"), "fast", p).unwrap();
+        assert_eq!(s.active.as_deref(), Some("fast"));
+        assert!(!s.profiles.contains_key("factory"));
+        assert!(s.upsert(None, "fast", Profile::new(vec![400])).is_err());
+        assert!(s.upsert(None, "bad", Profile::new(vec![2500])).is_err());
+    }
+
+    #[test]
+    fn colours_stay_put_and_order_ignores_case() {
+        let mut s = Store::with_defaults();
+        s.fill_missing_colors(8);
+        let factory = s.profiles["factory"].color;
+        s.upsert(None, "Aim", Profile::new(vec![400])).unwrap();
+        s.fill_missing_colors(8);
+        assert_eq!(s.profiles["factory"].color, factory);
+        assert_ne!(s.profiles["Aim"].color, factory);
+        assert_eq!(s.names_sorted(), ["Aim", "factory", "original"]);
+        let p = s.profiles["Aim"].clone();
+        s.upsert(Some("Aim"), "Zoom", Profile { color: None, ..p }).unwrap();
+        assert!(s.profiles["Zoom"].color.is_some());
+    }
+
+    #[test]
+    fn next_wraps_around() {
+        let mut s = Store::with_defaults();
+        assert_eq!(s.next_name().as_deref(), Some("factory"));
+        s.active = Some("original".into());
+        assert_eq!(s.next_name().as_deref(), Some("factory"));
     }
 }

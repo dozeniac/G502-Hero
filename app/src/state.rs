@@ -1,0 +1,124 @@
+//! Everything the app keeps in memory, and the snapshot sent to the settings window.
+
+use crate::palette;
+use crate::settings::Settings;
+use dm220::profiles::Store;
+use dm220::protocol;
+use serde::Serialize;
+use std::collections::{BTreeMap, HashMap};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicU64};
+use std::time::SystemTime;
+
+/// What a registered hotkey does.
+#[derive(Debug, Clone)]
+pub enum HotkeyAction {
+    Apply(String),
+    Next,
+}
+
+#[derive(Debug, Clone, Default, Serialize, PartialEq, Eq)]
+pub struct ReceiverInfo {
+    pub connected: bool,
+    pub battery: Option<u8>,
+    pub firmware: Option<String>,
+    /// Why the last attempt to reach the receiver failed, for the settings window.
+    pub error: Option<String>,
+}
+
+pub struct AppState {
+    pub store: Mutex<Store>,
+    pub settings: Mutex<Settings>,
+    pub receiver: Mutex<ReceiverInfo>,
+    /// One HID conversation at a time: the poller and a hotkey must not interleave packets.
+    pub device_lock: Mutex<()>,
+    /// Shortcut id -> action, rebuilt whenever profiles change.
+    pub hotkeys: Mutex<HashMap<u32, HotkeyAction>>,
+    /// Hotkeys that could not be registered (taken by another app, unknown key), by owner.
+    pub hotkey_errors: Mutex<BTreeMap<String, String>>,
+    /// Set while the settings window records a new hotkey, so pressing it does not fire.
+    pub hotkeys_paused: AtomicBool,
+    /// Modified time of profiles.toml as last seen, to notice edits from the CLI or by hand.
+    pub store_mtime: Mutex<Option<SystemTime>>,
+    /// Bumped per popup so an older popup's hide timer does not close a newer one.
+    pub popup_generation: AtomicU64,
+}
+
+impl AppState {
+    pub fn new(store: Store, settings: Settings) -> Self {
+        Self {
+            store: Mutex::new(store),
+            settings: Mutex::new(settings),
+            receiver: Mutex::new(ReceiverInfo::default()),
+            device_lock: Mutex::new(()),
+            hotkeys: Mutex::new(HashMap::new()),
+            hotkey_errors: Mutex::new(BTreeMap::new()),
+            hotkeys_paused: AtomicBool::new(false),
+            store_mtime: Mutex::new(None),
+            popup_generation: AtomicU64::new(0),
+        }
+    }
+}
+
+#[derive(Serialize, Clone)]
+pub struct ProfileView {
+    pub name: String,
+    pub stages: Vec<u32>,
+    pub hotkey: Option<String>,
+    pub color: String,
+    pub hotkey_error: Option<String>,
+}
+
+#[derive(Serialize, Clone)]
+pub struct Snapshot {
+    pub profiles: Vec<ProfileView>,
+    pub active: Option<String>,
+    pub next_hotkey: Option<String>,
+    pub next_hotkey_error: Option<String>,
+    pub receiver: ReceiverInfo,
+    pub settings: Settings,
+    pub autostart: bool,
+    pub valid_dpis: Vec<u32>,
+    pub max_stages: usize,
+    pub profiles_path: String,
+}
+
+/// Label used for the next-profile hotkey in `hotkey_errors`.
+pub const NEXT_HOTKEY_OWNER: &str = "\u{0}next";
+
+pub fn profile_color(store: &Store, name: &str) -> [u8; 3] {
+    store.profiles.get(name).and_then(|p| p.color).map_or(palette::NEUTRAL, palette::profile_color)
+}
+
+impl Snapshot {
+    pub fn build(state: &AppState, autostart: bool) -> Self {
+        let store = state.store.lock().unwrap().clone();
+        let errors = state.hotkey_errors.lock().unwrap().clone();
+        let profiles = store
+            .names_sorted()
+            .into_iter()
+            .map(|name| {
+                let p = &store.profiles[&name];
+                ProfileView {
+                    stages: p.stages.clone(),
+                    hotkey: p.hotkey.clone().filter(|k| !k.is_empty()),
+                    color: palette::hex(profile_color(&store, &name)),
+                    hotkey_error: errors.get(&name).cloned(),
+                    name,
+                }
+            })
+            .collect();
+        Self {
+            profiles,
+            active: store.active.clone(),
+            next_hotkey: store.next_hotkey.clone().filter(|k| !k.is_empty()),
+            next_hotkey_error: errors.get(NEXT_HOTKEY_OWNER).cloned(),
+            receiver: state.receiver.lock().unwrap().clone(),
+            settings: state.settings.lock().unwrap().clone(),
+            autostart,
+            valid_dpis: protocol::all_valid_dpis().collect(),
+            max_stages: protocol::STAGE_COUNT,
+            profiles_path: Store::path().map(|p| p.display().to_string()).unwrap_or_default(),
+        }
+    }
+}

@@ -1,14 +1,11 @@
 //! dm220: set DPI stages and switch sensitivity profiles on a Deltaco Gaming DM220 mouse,
 //! without Deltaco's own software.
 
-mod device;
-mod profiles;
-mod protocol;
-
 use anyhow::{Result, anyhow};
 use clap::{Parser, Subcommand};
-use device::Receiver;
-use profiles::{Profile, Store};
+use dm220::device::Receiver;
+use dm220::profiles::{Profile, Store};
+use dm220::protocol;
 
 #[derive(Parser)]
 #[command(version, about = "DPI profiles for the Deltaco Gaming DM220 mouse")]
@@ -62,15 +59,17 @@ fn run(cli: Cli) -> Result<()> {
             println!("Receiver firmware: {}", status.firmware);
             println!("Battery:           {}%", status.battery_percent);
             match &store.active {
-                Some(name) => println!("Active profile:    {name} {}", stages_text(store.get(name)?)),
+                Some(name) => println!("Active profile:    {name} {}", stages_text(&store.get(name)?.stages)),
                 None => println!("Active profile:    none set by this tool yet"),
             }
         }
         Command::List => {
             let store = Store::load()?;
-            for (name, profile) in &store.profiles {
-                let marker = if store.active.as_deref() == Some(name) { "*" } else { " " };
-                println!("{marker} {name:<16} {}", stages_text(profile));
+            for name in store.names_sorted() {
+                let profile = &store.profiles[&name];
+                let marker = if store.active.as_deref() == Some(name.as_str()) { "*" } else { " " };
+                let key = profile.hotkey.as_deref().unwrap_or("");
+                println!("{marker} {name:<16} {:<40} {key}", stages_text(&profile.stages));
             }
             println!("\nSaved in {}", Store::path()?.display());
         }
@@ -80,18 +79,16 @@ fn run(cli: Cli) -> Result<()> {
         }
         Command::Next => {
             let mut store = Store::load()?;
-            let names: Vec<String> = store.profiles.keys().cloned().collect();
-            if names.is_empty() {
-                return Err(anyhow!("No profiles saved yet. Use `dm220 save`."));
-            }
-            let current = store.active.as_ref().and_then(|a| names.iter().position(|n| n == a));
-            let next = names[current.map_or(0, |i| (i + 1) % names.len())].clone();
+            let next = store.next_name().ok_or_else(|| anyhow!("No profiles saved yet. Use `dm220 save`."))?;
             apply(&mut store, &next)?;
         }
         Command::Save { name, dpi, apply: write_now } => {
-            validate(&dpi)?;
             let mut store = Store::load()?;
-            store.profiles.insert(name.clone(), Profile { stages: dpi });
+            // Re-saving an existing profile keeps its hotkey and colour.
+            let exists = store.profiles.contains_key(&name);
+            let hotkey = store.profiles.get(&name).and_then(|p| p.hotkey.clone());
+            store.upsert(exists.then_some(name.as_str()), &name, Profile { hotkey, ..Profile::new(dpi) })?;
+            store.fill_missing_hotkeys();
             store.save()?;
             println!("Saved '{name}'.");
             if write_now {
@@ -100,21 +97,17 @@ fn run(cli: Cli) -> Result<()> {
         }
         Command::Delete { name } => {
             let mut store = Store::load()?;
-            store.get(&name)?;
-            store.profiles.remove(&name);
-            if store.active.as_deref() == Some(name.as_str()) {
-                store.active = None;
-            }
+            store.remove(&name)?;
             store.save()?;
             println!("Deleted '{name}'.");
         }
         Command::Set { dpi } => {
-            validate(&dpi)?;
+            Profile::new(dpi.clone()).validate()?;
             Receiver::open()?.set_dpi_stages(&dpi)?;
             let mut store = Store::load()?;
             store.active = None;
             store.save()?;
-            println!("Mouse set to {}", stages_text(&Profile { stages: dpi }));
+            println!("Mouse set to {}", stages_text(&dpi));
         }
         Command::Dpis => {
             let all: Vec<String> = protocol::all_valid_dpis().map(|d| d.to_string()).collect();
@@ -125,24 +118,16 @@ fn run(cli: Cli) -> Result<()> {
 }
 
 fn apply(store: &mut Store, name: &str) -> Result<()> {
-    let stages = store.get(name)?.stages.clone();
-    validate(&stages)?;
-    Receiver::open()?.set_dpi_stages(&stages)?;
+    let profile = store.get(name)?.clone();
+    profile.validate()?;
+    Receiver::open()?.set_dpi_stages(&profile.stages)?;
     store.active = Some(name.to_string());
     store.save()?;
-    println!("Applied '{name}': {}", stages_text(&Profile { stages }));
+    println!("Applied '{name}': {}", stages_text(&profile.stages));
     Ok(())
 }
 
-/// Checks every value before anything is sent, so a typo never half-writes the mouse.
-fn validate(stages: &[u32]) -> Result<()> {
-    for &dpi in stages {
-        protocol::dpi_to_code(dpi).map_err(|e| anyhow!(e))?;
-    }
-    Ok(())
-}
-
-fn stages_text(profile: &Profile) -> String {
-    let parts: Vec<String> = profile.stages.iter().map(|d| d.to_string()).collect();
+fn stages_text(stages: &[u32]) -> String {
+    let parts: Vec<String> = stages.iter().map(|d| d.to_string()).collect();
     format!("[{}] DPI", parts.join(" / "))
 }

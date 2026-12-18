@@ -1,0 +1,73 @@
+// General settings: next-profile hotkey, popup, autostart, theme, receiver details, files.
+import { icon, batteryIcon } from "../icons.js";
+import { escapeHtml } from "../hotkey.js";
+import * as recorder from "../recorder.js";
+import { ui } from "../state.js";
+
+const THEMES = [
+  ["system", "System"],
+  ["dark", "Dark"],
+  ["light", "Light"],
+];
+
+function toggle(id, on, label) {
+  return `<button class="toggle" id="${id}" role="switch" aria-checked="${on}" aria-label="${label}"></button>`;
+}
+
+export function render(root) {
+  const s = ui.snap;
+  const r = s.receiver;
+  const themes = THEMES.map(([v, l]) => `<button data-theme-choice="${v}" aria-pressed="${s.settings.theme === v}">${l}</button>`).join("");
+  const firstProfile = s.profiles[0]?.name;
+  root.innerHTML = `
+    <div class="view">
+      <h1 class="view-title">General</h1>
+      <section class="card">
+        <div class="card-head"><div><h2>Switching</h2><p class="hint">How profiles change while you play.</p></div></div>
+        <div class="row">
+          <div class="row-text"><div class="row-title">Next profile hotkey</div>
+            <div class="row-desc">Steps through all profiles in order, then starts over.</div></div>
+          <div>${recorder.fieldHtml("next-hotkey", s.next_hotkey, s.next_hotkey_error)}</div>
+        </div>
+        <div class="row">
+          <div class="row-text"><div class="row-title">Show popup when switching</div>
+            <div class="row-desc">A short card at the bottom of the screen with the new stages.</div></div>
+          <div class="row-actions">
+            <button class="btn btn-ghost" data-action="preview" ${firstProfile ? "" : "disabled"}>${icon("eye", "icon-sm")}Preview</button>
+            ${toggle("show-popup", s.settings.show_popup, "Show popup when switching")}
+          </div>
+        </div>
+      </section>
+      <section class="card">
+        <div class="card-head"><div><h2>App</h2></div></div>
+        <div class="row">
+          <div class="row-text"><div class="row-title">Start with Windows</div>
+            <div class="row-desc">Starts quietly in the tray so hotkeys work right away.</div></div>
+          ${toggle("autostart", s.autostart, "Start with Windows")}
+        </div>
+        <div class="row">
+          <div class="row-text"><div class="row-title">Theme</div></div>
+          <div class="segmented" role="group" aria-label="Theme">${themes}</div>
+        </div>
+        <div class="row">
+          <div class="row-text"><div class="row-title">Profiles file</div>
+            <div class="path" title="${escapeHtml(s.profiles_path)}">${escapeHtml(s.profiles_path)}</div>
+            <div class="row-desc">Shared with the <code>dm220</code> command line tool. Edits there show up here.</div></div>
+          <button class="btn btn-outline" data-action="open-file">${icon("folder", "icon-sm")}Show file</button>
+        </div>
+      </section>
+      <section class="card">
+        <div class="card-head">
+          <div><h2>Receiver</h2><p class="hint">Battery is read every 30 seconds.</p></div>
+          <button class="btn btn-outline" data-action="refresh">${icon("refresh", "icon-sm")}Refresh</button>
+        </div>
+        <div class="facts">
+          <div class="fact"><div class="fact-label">Status</div>
+            <div class="fact-value">${r.connected ? `<span class="pill pill-success"><span class="dot"></span>Connected</span>` : `<span class="pill pill-danger"><span class="dot"></span>Not found</span>`}</div></div>
+          <div class="fact"><div class="fact-label">Battery</div>
+            <div class="fact-value">${r.battery != null ? `<span class="battery">${batteryIcon(r.battery)}</span> ${r.battery}%` : "–"}</div></div>
+          <div class="fact"><div class="fact-label">Firmware</div><div class="fact-value">${escapeHtml(r.firmware || "–")}</div></div>
+        </div>
+      </section>
+    </div>`;
+}

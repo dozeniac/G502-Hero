@@ -1,8 +1,28 @@
 # dm220
 
-Command-line DPI profiles for the **Deltaco Gaming DM220** wireless mouse (receiver USB `248A:5B2F`), as a replacement for Deltaco's own app.
+DPI profiles for the **Deltaco Gaming DM220** wireless mouse (receiver USB `248A:5B2F`), as a replacement for Deltaco's own app:
+a tray app with global hotkeys, and a command-line tool. Both share one profiles file.
 
-## Install
+## Tray app (`app/`, Tauri 2)
+
+- Tray icon in the active profile's colour (red dot when the receiver is missing). Click: profile menu with
+  hotkeys, battery, "Next profile", "Start with Windows". Double-click: the editor window.
+- Global hotkeys per profile (`Ctrl+Alt+1`, `Ctrl+Alt+2`, ... by default) and one "next profile" hotkey
+  (`Ctrl+Alt+0`). They work in games too. A small card at the bottom of the screen shows the new stages.
+- Editor: name, 1-5 stages with sliders or typed DPI (snaps to valid values), hotkey recorder with conflict
+  checks, duplicate, delete, `Ctrl+S`. General: next hotkey, popup on/off + preview, start with Windows,
+  System/Dark/Light theme, receiver status.
+- Closing the window keeps it in the tray; Quit is in the tray menu. Starting it again shows the window.
+- Edits made with the CLI show up in the app within a second.
+
+```powershell
+cargo tauri build          # installer: target\release\bundle\nsis\DM220_*_x64-setup.exe
+cargo run -p dm220-app     # or run it from source
+```
+
+App settings live next to the profiles in `%APPDATA%\dm220\app.toml`.
+
+## Command line
 
 ```powershell
 cargo install --path .
@@ -22,7 +42,8 @@ dm220 dpis                            # every DPI the sensor supports
 ```
 
 Stages are in DPI-button order. With fewer than 5 values, the remaining stages are switched off.
-Profiles live in `%APPDATA%\dm220\profiles.toml` and can be edited by hand.
+Profiles live in `%APPDATA%\dm220\profiles.toml` and can be edited by hand (`hotkey = "Ctrl+Alt+3"` per
+profile, `next_hotkey` at the top; an empty string means no hotkey). `color` is the app's colour slot.
 
 Valid DPI: **200-2400 and 3000-4800**, steps of 100. The sensor has no 2500-2900.
 

@@ -12,5 +12,6 @@ serde = { version = "1", features = ["derive"] }
 toml = "0.8"
 
 [workspace]
+members = ["app"]
 # tools/hidspy is a separate 32-bit build; keep it out of this workspace.
 exclude = ["tools/hidspy"]
