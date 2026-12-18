@@ -10,6 +10,8 @@ use std::path::PathBuf;
 
 const APP_DIR: &str = "dm220";
 const FILE_NAME: &str = "profiles.toml";
+/// Environment variable that moves the profiles (and the app's settings next to them).
+const CONFIG_DIR_ENV: &str = "DM220_CONFIG_DIR";
 /// Hotkeys handed out to profiles that have none: Ctrl+Alt+1 ... Ctrl+Alt+9.
 const AUTO_HOTKEY_PREFIX: &str = "Ctrl+Alt+";
 const AUTO_HOTKEY_SLOTS: u32 = 9;
@@ -117,7 +119,12 @@ pub fn validate_name(name: &str) -> Result<()> {
 }
 
 impl Store {
+    /// `%APPDATA%\dm220\profiles.toml`, or `profiles.toml` in `DM220_CONFIG_DIR` when that is set
+    /// (a portable setup, or a separate set of profiles for testing).
     pub fn path() -> Result<PathBuf> {
+        if let Some(dir) = std::env::var_os(CONFIG_DIR_ENV).filter(|d| !d.is_empty()) {
+            return Ok(PathBuf::from(dir).join(FILE_NAME));
+        }
         let base = dirs::config_dir().context("No config folder found")?;
         Ok(base.join(APP_DIR).join(FILE_NAME))
     }

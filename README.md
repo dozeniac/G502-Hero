@@ -3,6 +3,16 @@
 DPI profiles for the **Deltaco Gaming DM220** wireless mouse (receiver USB `248A:5B2F`), as a replacement for Deltaco's own app:
 a tray app with global hotkeys, and a command-line tool. Both share one profiles file. Windows only.
 
+![Profile editor (dark)](docs/screenshots/editor-dark.png)
+
+| Light theme | General settings |
+| --- | --- |
+| ![Profile editor (light)](docs/screenshots/editor-light.png) | ![General settings](docs/screenshots/general-dark.png) |
+
+The popup when a profile is switched (bottom of the screen, also over games):
+
+![Profile switch popup](docs/screenshots/popup-switch.png)
+
 ## Download
 
 Get `DM220_*_x64-setup.exe` (tray app) or `dm220.exe` (command line) from the
@@ -31,7 +41,8 @@ cargo tauri build          # installer: target\release\bundle\nsis\DM220_*_x64-s
 cargo run -p dm220-app     # or run it from source
 ```
 
-App settings live next to the profiles in `%APPDATA%\dm220\app.toml`.
+App settings live next to the profiles in `%APPDATA%\dm220\app.toml`. Set `DM220_CONFIG_DIR` to keep both
+somewhere else (a portable setup, or a separate set of profiles; the screenshots use one).
 
 ### Releases
 
