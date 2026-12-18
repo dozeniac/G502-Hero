@@ -7,7 +7,7 @@ fn main() -> anyhow::Result<()> {
     let stages: Vec<u32> = std::env::args().skip(1).map(|a| a.parse().unwrap()).collect();
     println!("before: {}", hex(&rx.raw_status()?));
     if !stages.is_empty() {
-        rx.set_dpi_stages(&stages)?;
+        rx.set_dpi_stages(&stages, 1)?;
         println!("wrote {stages:?}");
         // No traffic while the receiver relays the write to the mouse.
         std::thread::sleep(std::time::Duration::from_secs(3));

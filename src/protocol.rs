@@ -29,6 +29,8 @@ const DPI_PAYLOAD_PREFIX: [u8; 2] = [0x01, 0x12];
 
 /// Index of the battery percentage in a status reply (65 % read as 0x41 while the app showed 65 %).
 const STATUS_BATTERY: usize = 18;
+/// Current stage << 4 | stage count in a status reply (0x35 = stage 3 of 5).
+const STATUS_STAGE: usize = 16;
 /// ASCII firmware/chip id in a status reply ("M8382").
 const STATUS_FIRMWARE: std::ops::Range<usize> = 8..13;
 
@@ -136,6 +138,9 @@ pub fn parse_stage_report(report: &[u8]) -> Option<u8> {
 pub struct Status {
     pub firmware: String,
     pub battery_percent: u8,
+    /// Stage the mouse last reported (1-based), from DPI-button presses. The receiver does not
+    /// update it for stage changes we write, so prefer a stage tracked since then.
+    pub stage: Option<u8>,
 }
 
 pub fn parse_status(reply: &[u8]) -> Result<Status, String> {
@@ -145,6 +150,7 @@ pub fn parse_status(reply: &[u8]) -> Result<Status, String> {
     Ok(Status {
         firmware: String::from_utf8_lossy(&reply[STATUS_FIRMWARE]).into_owned(),
         battery_percent: reply[STATUS_BATTERY],
+        stage: Some(reply[STATUS_STAGE] >> 4).filter(|s| (1..=STAGE_COUNT as u8).contains(s)),
     })
 }
 
@@ -212,5 +218,6 @@ mod tests {
         let s = parse_status(&reply).unwrap();
         assert_eq!(s.firmware, "M8382");
         assert_eq!(s.battery_percent, 65);
+        assert_eq!(s.stage, Some(2));
     }
 }

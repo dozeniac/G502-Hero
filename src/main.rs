@@ -131,7 +131,9 @@ fn run(cli: Cli) -> Result<()> {
         }
         Command::Set { dpi } => {
             Profile::new(dpi.clone()).validate()?;
-            Receiver::open()?.set_dpi_stages(&dpi)?;
+            let mut rx = Receiver::open()?;
+            let stage = current_stage(&mut rx);
+            rx.set_dpi_stages(&dpi, stage)?;
             let mut store = Store::load()?;
             store.active = None;
             store.save()?;
@@ -148,11 +150,18 @@ fn run(cli: Cli) -> Result<()> {
 fn apply(store: &mut Store, name: &str) -> Result<()> {
     let profile = store.get(name)?.clone();
     profile.validate()?;
-    Receiver::open()?.set_dpi_stages(&profile.stages)?;
+    let mut rx = Receiver::open()?;
+    let stage = current_stage(&mut rx);
+    rx.set_dpi_stages(&profile.stages, stage)?;
     store.active = Some(name.to_string());
     store.save()?;
     println!("Applied '{name}': {}", stages_text(&profile.stages));
     Ok(())
+}
+
+/// Stage to keep the mouse on: the one the receiver last saw, else stage 1.
+fn current_stage(rx: &mut Receiver) -> usize {
+    rx.status().ok().and_then(|s| s.stage).map_or(1, usize::from)
 }
 
 fn stages_text(stages: &[u32]) -> String {

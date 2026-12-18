@@ -14,7 +14,7 @@ Close Deltaco's own app first: both talk to the receiver.
 - Tray icon in the active profile's colour (red dot when the receiver is missing). Click: profile menu with
   hotkeys, battery, "Next profile", "Start with Windows". Double-click: the editor window.
 - Global hotkeys per profile (`Ctrl+Alt+1`, `Ctrl+Alt+2`, ... by default) and one "next profile" hotkey
-  (`Ctrl+Alt+0`). They work in games too. New DPI values take effect at once, no DPI-button press needed.
+  (`Ctrl+Alt+0`). They work in games too. New DPI values take effect at once, no DPI-button press needed, and the mouse stays on the stage it is on.
 - A small card at the bottom of the screen shows the new stages on a profile switch, and the new DPI with
   its stage when you press the mouse's DPI button. The editor marks the stage the mouse is on.
 - **Hold to aim** (per profile): while you hold the right mouse button (or a side button) the mouse runs at
@@ -39,8 +39,8 @@ Push a tag `v<version>` (matching `version` in `app/tauri.conf.json`) and the `R
 installer and `dm220.exe` on GitHub and publishes them as a release:
 
 ```powershell
-git tag v0.2.0
-git push origin v0.2.0
+git tag v0.2.1
+git push origin v0.2.1
 ```
 
 ## Command line

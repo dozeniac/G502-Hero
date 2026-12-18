@@ -54,9 +54,9 @@ fn on_stage(app: &AppHandle, stage: u8) {
     popup::show(app, popup);
 }
 
-/// Called after the app wrote a table: the mouse is on stage 1 now.
-pub fn note_own_switch(app: &AppHandle) {
+/// Called after the app wrote a table that left the mouse on `stage`.
+pub fn note_own_switch(app: &AppHandle, stage: usize) {
     let state = app.state::<AppState>();
     *state.last_own_switch.lock().unwrap() = Some(Instant::now());
-    *state.current_stage.lock().unwrap() = Some(1);
+    *state.current_stage.lock().unwrap() = Some(stage as u8);
 }

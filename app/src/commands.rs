@@ -148,6 +148,6 @@ pub fn preview_popup(app: AppHandle, state: State<AppState>, name: String) -> Re
     let profile = store.get(&name).map_err(err)?.clone();
     let color = crate::state::profile_color(&store, &name);
     let app2 = app.clone();
-    let _ = app.run_on_main_thread(move || crate::popup::show(&app2, crate::popup::Popup::applied(&name, &profile, color)));
+    let _ = app.run_on_main_thread(move || crate::popup::show(&app2, crate::popup::Popup::applied(&name, &profile, color, None)));
     Ok(())
 }

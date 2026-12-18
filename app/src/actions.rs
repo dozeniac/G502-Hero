@@ -45,11 +45,16 @@ pub fn apply_profile(app: &AppHandle, name: &str) -> Result<()> {
     let profile = state.store.lock().unwrap().get(name)?.clone();
     let result = {
         let _device = state.device_lock.lock().unwrap();
-        Receiver::open().and_then(|mut r| r.set_dpi_stages(&profile.stages))
+        let known = *state.current_stage.lock().unwrap();
+        Receiver::open().and_then(|mut r| {
+            // Stay on the stage the mouse is on: the one we tracked, else what the receiver saw.
+            let stage = known.map(usize::from).or_else(|| r.status().ok().and_then(|s| s.stage).map(usize::from));
+            r.set_dpi_stages(&profile.stages, stage.unwrap_or(1))
+        })
     };
     match result {
-        Ok(()) => {
-            crate::stage_events::note_own_switch(app);
+        Ok(stage) => {
+            crate::stage_events::note_own_switch(app, stage);
             let color = {
                 let mut store = state.store.lock().unwrap();
                 store.active = Some(name.to_string());
@@ -58,7 +63,7 @@ pub fn apply_profile(app: &AppHandle, name: &str) -> Result<()> {
             };
             set_receiver(app, |r| r.connected = true);
             notify_changed(app);
-            popup::show(app, Popup::applied(name, &profile, color));
+            popup::show(app, Popup::applied(name, &profile, color, Some(stage)));
             Ok(())
         }
         Err(e) => {

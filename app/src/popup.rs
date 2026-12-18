@@ -28,7 +28,8 @@ pub struct Popup {
 }
 
 impl Popup {
-    pub fn applied(name: &str, profile: &Profile, color: [u8; 3]) -> Self {
+    /// Profile switch. `stage` is the stage the mouse ended on, ringed in the popup.
+    pub fn applied(name: &str, profile: &Profile, color: [u8; 3], stage: Option<usize>) -> Self {
         let detail = profile.hotkey.clone().filter(|k| !k.is_empty()).unwrap_or_default();
         Self {
             kind: "applied",
@@ -36,7 +37,7 @@ impl Popup {
             detail,
             stages: profile.stages.clone(),
             color: palette::hex(color),
-            current: None,
+            current: stage.map(|s| s as u8),
         }
     }
 

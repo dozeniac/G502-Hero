@@ -88,20 +88,23 @@ impl Receiver {
         protocol::parse_status(&reply[..n]).map_err(|e| anyhow!(e))
     }
 
-    /// Writes the stage table and puts the mouse on stage 1 with the new value in effect.
+    /// Writes the stage table with the new values in effect at once, leaving the mouse on `stage`
+    /// (1-based, clamped to the table). Returns the stage it ends on.
     ///
     /// The mouse only loads a stage's DPI when its current stage changes, so a single write that
     /// keeps it on the same stage would not change the speed until the DPI button is pressed.
-    /// First switch it to stage 2 of a table of at least two stages, then to stage 1 of the real
-    /// table: the second switch always loads the new stage 1 value.
-    pub fn set_dpi_stages(&mut self, stages: &[u32]) -> Result<()> {
+    /// First switch it to another stage, then back to `stage` with the real table.
+    pub fn set_dpi_stages(&mut self, stages: &[u32], stage: usize) -> Result<usize> {
+        let stage = stage.clamp(1, stages.len().max(1));
         let mut detour = stages.to_vec();
         if detour.len() < 2 {
             detour.push(detour[0]);
         }
-        self.write_table(&detour, 2)?;
+        let detour_stage = if stage == 1 { 2 } else { 1 };
+        self.write_table(&detour, detour_stage)?;
         sleep(STAGE_SWITCH_DELAY);
-        self.write_table(stages, 1)
+        self.write_table(stages, stage)?;
+        Ok(stage)
     }
 
     /// One write: the stage table with the mouse put on stage `current` (1-based). Takes effect
