@@ -12,6 +12,7 @@ mod icon;
 mod palette;
 mod popup;
 mod settings;
+mod stage_events;
 mod state;
 mod tray;
 mod window;
@@ -80,6 +81,7 @@ fn main() {
             // The window page may have asked for state before the receiver was read above.
             actions::notify_changed(handle);
             background::start(handle);
+            stage_events::start(handle);
             Ok(())
         })
         .on_window_event(|win, event| {

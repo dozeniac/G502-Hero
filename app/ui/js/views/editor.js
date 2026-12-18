@@ -13,10 +13,13 @@ function stageRow(i) {
   const valid = ui.snap.valid_dpis;
   const off = i >= d.count;
   const dpi = d.stages[i];
+  // The stage the mouse is on right now (DPI button or last switch), for the profile on the mouse.
+  const current = !off && d.originalName && ui.snap.active === d.originalName && ui.snap.current_stage === i + 1;
+  const sub = off ? "Off" : current ? "In use now" : `${LED_NAMES[i]} LED`;
   return `
-    <div class="stage ${off ? "off" : ""}" data-stage="${i}" style="--led:var(--led-${i + 1})">
+    <div class="stage ${off ? "off" : ""} ${current ? "current" : ""}" data-stage="${i}" style="--led:var(--led-${i + 1})">
       <span class="led" title="${LED_NAMES[i]} LED on the mouse"></span>
-      <span class="stage-label">Stage ${i + 1}<small>${off ? "Off" : `${LED_NAMES[i]} LED`}</small></span>
+      <span class="stage-label">Stage ${i + 1}<small>${sub}</small></span>
       <input class="slider" type="range" min="0" max="${valid.length - 1}" step="1" value="${indexOf(valid, dpi)}"
         style="--fill:${fillPercent(valid, dpi)}%" data-i="${i}" ${off ? "disabled" : ""} aria-label="Stage ${i + 1} DPI">
       <label class="dpi-field">

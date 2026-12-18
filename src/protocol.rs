@@ -122,6 +122,16 @@ pub fn dpi_stages_packet(seq: u8, stages: &[u32], current: usize) -> Result<[u8;
     Ok(r)
 }
 
+/// Input report the receiver sends on its Col03 collection when the mouse changes DPI stage
+/// (the DPI button): `05 06 01 01 <stage 1-5> ...`.
+const STAGE_REPORT: [u8; 4] = [0x05, 0x06, 0x01, 0x01];
+
+/// The 1-based stage from a stage-change input report, or None for any other report.
+pub fn parse_stage_report(report: &[u8]) -> Option<u8> {
+    let stage = *report.get(STAGE_REPORT.len())?;
+    (report.starts_with(&STAGE_REPORT) && (1..=STAGE_COUNT as u8).contains(&stage)).then_some(stage)
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Status {
     pub firmware: String,
@@ -183,6 +193,15 @@ mod tests {
         assert_eq!(p[7], 0x12);
         assert_eq!(p[8], 0b11);
         assert_eq!(&p[9..19], &[3, 0, 7, 0, 7, 0, 7, 0, 7, 0]);
+    }
+
+    #[test]
+    fn stage_reports_parse() {
+        // Captured while pressing the DPI button: stage 4, then stage 1.
+        assert_eq!(parse_stage_report(&hex("05 06 01 01 04 00 00 00 4a de 30 ff 8a 05 20")), Some(4));
+        assert_eq!(parse_stage_report(&hex("05 06 01 01 01 2a 00 00 4a de 30 ff 8a 05 20")), Some(1));
+        assert_eq!(parse_stage_report(&hex("05 06 01 01 09")), None);
+        assert_eq!(parse_stage_report(&hex("05 07 01 01 02")), None);
     }
 
     #[test]

@@ -8,7 +8,7 @@ use serde::Serialize;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64};
-use std::time::SystemTime;
+use std::time::{Instant, SystemTime};
 
 /// What a registered hotkey does.
 #[derive(Debug, Clone)]
@@ -42,6 +42,10 @@ pub struct AppState {
     pub store_mtime: Mutex<Option<SystemTime>>,
     /// Bumped per popup so an older popup's hide timer does not close a newer one.
     pub popup_generation: AtomicU64,
+    /// DPI stage the mouse is on (1-based), once known: from the DPI button or our own writes.
+    pub current_stage: Mutex<Option<u8>>,
+    /// When the app last switched the mouse's stage itself, to tell its echo from a button press.
+    pub last_own_switch: Mutex<Option<Instant>>,
 }
 
 impl AppState {
@@ -56,6 +60,8 @@ impl AppState {
             hotkeys_paused: AtomicBool::new(false),
             store_mtime: Mutex::new(None),
             popup_generation: AtomicU64::new(0),
+            current_stage: Mutex::new(None),
+            last_own_switch: Mutex::new(None),
         }
     }
 }
@@ -73,6 +79,8 @@ pub struct ProfileView {
 pub struct Snapshot {
     pub profiles: Vec<ProfileView>,
     pub active: Option<String>,
+    /// Stage the mouse is on (1-based), when known.
+    pub current_stage: Option<u8>,
     pub next_hotkey: Option<String>,
     pub next_hotkey_error: Option<String>,
     pub receiver: ReceiverInfo,
@@ -111,6 +119,7 @@ impl Snapshot {
         Self {
             profiles,
             active: store.active.clone(),
+            current_stage: *state.current_stage.lock().unwrap(),
             next_hotkey: store.next_hotkey.clone().filter(|k| !k.is_empty()),
             next_hotkey_error: errors.get(NEXT_HOTKEY_OWNER).cloned(),
             receiver: state.receiver.lock().unwrap().clone(),

@@ -48,6 +48,7 @@ pub fn apply_profile(app: &AppHandle, name: &str) -> Result<()> {
     };
     match result {
         Ok(()) => {
+            crate::stage_events::note_own_switch(app);
             let color = {
                 let mut store = state.store.lock().unwrap();
                 store.active = Some(name.to_string());

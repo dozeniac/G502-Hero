@@ -83,6 +83,12 @@ body {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
+.chip.on {
+  color: #fff;
+}
+.chip.on i {
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85), 0 0 8px var(--led);
+}
 .chip i {
   width: 7px;
   height: 7px;
@@ -109,4 +115,35 @@ kbd {
   display: flex;
   gap: 3px;
   flex: none;
+}
+
+/* DPI-button popup: stage and profile on the right, like the hotkey on a profile switch. */
+.side {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+}
+.side-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #ececf1;
+  font-size: 13px;
+  font-weight: 700;
+}
+.side-main i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--led, #b4b4be);
+}
+.side-sub {
+  max-width: 120px;
+  overflow: hidden;
+  color: #a8a8b3;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

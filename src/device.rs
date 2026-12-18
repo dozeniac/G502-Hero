@@ -110,3 +110,41 @@ impl Receiver {
         self.send(&packet)
     }
 }
+
+/// Collection the receiver sends mouse-side events on (DPI stage changes): generic desktop page,
+/// usage 0, on interface 1.
+const EVENT_USAGE_PAGE: u16 = 0x0001;
+const EVENT_USAGE: u16 = 0x0000;
+const EVENT_INTERFACE: i32 = 1;
+const EVENT_REPORT_LEN: usize = 33;
+
+/// Listens for the mouse changing DPI stage with its button.
+pub struct StageEvents {
+    dev: HidDevice,
+}
+
+impl StageEvents {
+    pub fn open() -> Result<Self> {
+        let api = HidApi::new().context("HID init failed")?;
+        let info = api
+            .device_list()
+            .find(|d| {
+                d.vendor_id() == VENDOR_ID
+                    && d.product_id() == PRODUCT_ID
+                    && d.interface_number() == EVENT_INTERFACE
+                    && d.usage_page() == EVENT_USAGE_PAGE
+                    && d.usage() == EVENT_USAGE
+            })
+            .ok_or_else(|| anyhow!("DM220 receiver event channel not found."))?;
+        let dev = info.open_device(&api).context("Could not open the receiver's event channel")?;
+        Ok(Self { dev })
+    }
+
+    /// Waits up to `timeout` for a stage change. Ok(None) on timeout or any other report;
+    /// an error means the receiver went away.
+    pub fn next_stage(&self, timeout: Duration) -> Result<Option<u8>> {
+        let mut buf = [0u8; EVENT_REPORT_LEN];
+        let n = self.dev.read_timeout(&mut buf, timeout.as_millis() as i32).context("Receiver event read failed")?;
+        Ok(protocol::parse_stage_report(&buf[..n]))
+    }
+}

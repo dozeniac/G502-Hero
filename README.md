@@ -1,14 +1,22 @@
 # dm220
 
 DPI profiles for the **Deltaco Gaming DM220** wireless mouse (receiver USB `248A:5B2F`), as a replacement for Deltaco's own app:
-a tray app with global hotkeys, and a command-line tool. Both share one profiles file.
+a tray app with global hotkeys, and a command-line tool. Both share one profiles file. Windows only.
+
+## Download
+
+Get `DM220_*_x64-setup.exe` (tray app) or `dm220.exe` (command line) from the
+[latest release](https://github.com/sysoutch/deltaco_mouse_software/releases/latest).
+Close Deltaco's own app first: both talk to the receiver.
 
 ## Tray app (`app/`, Tauri 2)
 
 - Tray icon in the active profile's colour (red dot when the receiver is missing). Click: profile menu with
   hotkeys, battery, "Next profile", "Start with Windows". Double-click: the editor window.
 - Global hotkeys per profile (`Ctrl+Alt+1`, `Ctrl+Alt+2`, ... by default) and one "next profile" hotkey
-  (`Ctrl+Alt+0`). They work in games too. A small card at the bottom of the screen shows the new stages.
+  (`Ctrl+Alt+0`). They work in games too. New DPI values take effect at once, no DPI-button press needed.
+- A small card at the bottom of the screen shows the new stages on a profile switch, and the new DPI with
+  its stage when you press the mouse's DPI button. The editor marks the stage the mouse is on.
 - Editor: name, 1-5 stages with sliders or typed DPI (snaps to valid values), hotkey recorder with conflict
   checks, duplicate, delete, `Ctrl+S`. General: next hotkey, popup on/off + preview, start with Windows,
   System/Dark/Light theme, receiver status.
@@ -21,6 +29,16 @@ cargo run -p dm220-app     # or run it from source
 ```
 
 App settings live next to the profiles in `%APPDATA%\dm220\app.toml`.
+
+### Releases
+
+Push a tag `v<version>` (matching `version` in `app/tauri.conf.json`) and the `Release` workflow builds the
+installer and `dm220.exe` on GitHub and publishes them as a release:
+
+```powershell
+git tag v0.1.0
+git push origin v0.1.0
+```
 
 ## Command line
 

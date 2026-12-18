@@ -31,7 +31,7 @@ export function render(root) {
         </div>
         <div class="row">
           <div class="row-text"><div class="row-title">Show popup when switching</div>
-            <div class="row-desc">A short card at the bottom of the screen with the new stages.</div></div>
+            <div class="row-desc">A short card at the bottom of the screen when you switch profile or press the DPI button.</div></div>
           <div class="row-actions">
             <button class="btn btn-ghost" data-action="preview" ${firstProfile ? "" : "disabled"}>${icon("eye", "icon-sm")}Preview</button>
             ${toggle("show-popup", s.settings.show_popup, "Show popup when switching")}
