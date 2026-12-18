@@ -5,6 +5,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod actions;
+mod aim;
 mod background;
 mod commands;
 mod hotkeys;
@@ -82,6 +83,7 @@ fn main() {
             actions::notify_changed(handle);
             background::start(handle);
             stage_events::start(handle);
+            aim::start(handle);
             Ok(())
         })
         .on_window_event(|win, event| {

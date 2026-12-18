@@ -878,7 +878,7 @@ dependencies = [
 
 [[package]]
 name = "dm220"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -890,7 +890,7 @@ dependencies = [
 
 [[package]]
 name = "dm220-app"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "dm220",
@@ -903,6 +903,7 @@ dependencies = [
  "tauri-plugin-opener",
  "tauri-plugin-single-instance",
  "toml 0.8.23",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]

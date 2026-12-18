@@ -34,6 +34,10 @@ pub fn start(app: &AppHandle) {
 }
 
 fn on_stage(app: &AppHandle, stage: u8) {
+    // While aiming the mouse sits on a borrowed stage; the stage to return to must not change.
+    if crate::aim::AIMING.load(std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
     let state = app.state::<AppState>();
     *state.current_stage.lock().unwrap() = Some(stage);
     let own = state.last_own_switch.lock().unwrap().is_some_and(|t| t.elapsed() < OWN_SWITCH_QUIET);

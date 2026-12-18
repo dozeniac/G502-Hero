@@ -6,7 +6,7 @@ import * as recorder from "./recorder.js";
 import * as sidebar from "./views/sidebar.js";
 import * as editor from "./views/editor.js";
 import * as general from "./views/general.js";
-import { ui, GENERAL, draftFrom, isDirty, savedProfile, newDraft, usedHotkeys } from "./state.js";
+import { ui, GENERAL, draftFrom, draftAim, isDirty, savedProfile, newDraft, usedHotkeys } from "./state.js";
 
 const side = document.getElementById("sidebar");
 const content = document.getElementById("content");
@@ -127,7 +127,7 @@ async function save() {
   const name = d.name.trim();
   try {
     const stagesChanged = !d.originalName || d.count !== d.base.stages.length || stages.some((v, i) => v !== d.base.stages[i]);
-    const snap = await api.saveProfile(d.originalName, name, stages, d.hotkey || null);
+    const snap = await api.saveProfile(d.originalName, name, stages, d.hotkey || null, draftAim(d));
     ui.draft = draftFrom(snap.profiles.find((p) => p.name === name));
     onSnapshot(snap);
     // Saving the active profile also writes it to the mouse (done by the backend).
@@ -229,8 +229,16 @@ content.addEventListener("click", (e) => {
   const clear = e.target.closest("[data-clear]");
   const capture = e.target.closest(".hotkey-capture");
   const toggleEl = e.target.closest(".toggle");
+  const aimButton = e.target.closest("[data-aim-button]");
 
-  if (count) {
+  if (toggleEl?.id === "aim-toggle") {
+    ui.draft.aimOn = !ui.draft.aimOn;
+    editor.render(content);
+  } else if (aimButton) {
+    ui.draft.aimButton = aimButton.dataset.aimButton;
+    content.querySelectorAll("[data-aim-button]").forEach((b) => b.setAttribute("aria-pressed", String(b === aimButton)));
+    editor.refreshDirty(content);
+  } else if (count) {
     editor.setCount(content, Number(count.dataset.count));
     editor.refreshDirty(content);
   } else if (capture && !ui.recording) {
@@ -265,6 +273,9 @@ content.addEventListener("input", (e) => {
     ui.draft.name = t.value;
     content.querySelector("#name-msg").innerHTML = "";
     if (!ui.draft.originalName) sidebar.render(side);
+  } else if (t.id === "aim-slider") {
+    editor.setAim(content, ui.snap.valid_dpis[Number(t.value)]);
+    content.querySelector("#aim-msg").innerHTML = "";
   } else if (t.classList.contains("slider")) {
     const i = Number(t.dataset.i);
     editor.setStage(content, i, ui.snap.valid_dpis[Number(t.value)]);
@@ -274,14 +285,17 @@ content.addEventListener("input", (e) => {
 });
 
 content.addEventListener("change", (e) => {
-  if (e.target.classList.contains("dpi-input")) {
+  if (e.target.id === "aim-input") {
+    editor.commitAimTyped(content, e.target.value);
+    editor.refreshDirty(content);
+  } else if (e.target.classList.contains("dpi-input")) {
     editor.commitTyped(content, Number(e.target.dataset.i), e.target.value);
     editor.refreshDirty(content);
   }
 });
 
 content.addEventListener("keydown", (e) => {
-  if (e.key === "Enter" && (e.target.classList.contains("dpi-input") || e.target.id === "name")) e.target.blur();
+  if (e.key === "Enter" && (e.target.classList.contains("dpi-input") || ["name", "aim-input"].includes(e.target.id))) e.target.blur();
 });
 
 window.addEventListener("keydown", (e) => {

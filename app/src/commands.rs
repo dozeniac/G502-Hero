@@ -3,7 +3,7 @@
 use crate::state::{AppState, Snapshot};
 use crate::settings::Theme;
 use crate::{actions, hotkeys, palette, window};
-use dm220::profiles::Profile;
+use dm220::profiles::{Aim, Profile};
 use tauri::{AppHandle, State};
 use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_opener::OpenerExt;
@@ -40,6 +40,7 @@ pub fn save_profile(
     name: String,
     stages: Vec<u32>,
     hotkey: Option<String>,
+    aim: Option<Aim>,
 ) -> CmdResult {
     let hotkey = clean_hotkey(hotkey)?;
     let was_active;
@@ -47,7 +48,7 @@ pub fn save_profile(
         let mut store = state.store.lock().unwrap();
         let mut next = store.clone();
         let stages_changed = old_name.as_deref().and_then(|o| store.profiles.get(o)).is_none_or(|p| p.stages != stages);
-        next.upsert(old_name.as_deref(), &name, Profile { hotkey, ..Profile::new(stages) }).map_err(err)?;
+        next.upsert(old_name.as_deref(), &name, Profile { hotkey, aim, ..Profile::new(stages) }).map_err(err)?;
         next.fill_missing_colors(palette::SLOTS);
         actions::save_store(&app, &next).map_err(err)?;
         was_active = stages_changed && next.active.as_deref() == Some(name.as_str());

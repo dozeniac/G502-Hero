@@ -4,7 +4,7 @@ const { listen } = window.__TAURI__.event;
 
 export const api = {
   getState: () => invoke("get_state"),
-  saveProfile: (oldName, name, stages, hotkey) => invoke("save_profile", { oldName, name, stages, hotkey }),
+  saveProfile: (oldName, name, stages, hotkey, aim) => invoke("save_profile", { oldName, name, stages, hotkey, aim }),
   deleteProfile: (name) => invoke("delete_profile", { name }),
   applyProfile: (name) => invoke("apply_profile", { name }),
   setNextHotkey: (hotkey) => invoke("set_next_hotkey", { hotkey }),

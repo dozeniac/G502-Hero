@@ -2,7 +2,7 @@
 
 use crate::palette;
 use crate::settings::Settings;
-use dm220::profiles::Store;
+use dm220::profiles::{Aim, Store};
 use dm220::protocol;
 use serde::Serialize;
 use std::collections::{BTreeMap, HashMap};
@@ -73,6 +73,7 @@ pub struct ProfileView {
     pub hotkey: Option<String>,
     pub color: String,
     pub hotkey_error: Option<String>,
+    pub aim: Option<Aim>,
 }
 
 #[derive(Serialize, Clone)]
@@ -112,6 +113,7 @@ impl Snapshot {
                     hotkey: p.hotkey.clone().filter(|k| !k.is_empty()),
                     color: palette::hex(profile_color(&store, &name)),
                     hotkey_error: errors.get(&name).cloned(),
+                    aim: p.aim,
                     name,
                 }
             })

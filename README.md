@@ -17,6 +17,9 @@ Close Deltaco's own app first: both talk to the receiver.
   (`Ctrl+Alt+0`). They work in games too. New DPI values take effect at once, no DPI-button press needed.
 - A small card at the bottom of the screen shows the new stages on a profile switch, and the new DPI with
   its stage when you press the mouse's DPI button. The editor marks the stage the mouse is on.
+- **Hold to aim** (per profile): while you hold the right mouse button (or a side button) the mouse runs at
+  a separate aim DPI, and goes back to the stage it was on when you let go. The click still reaches the game.
+  CLI: `dm220 aim <profile> <dpi|off> [right|back|forward]`; the tray app does the switching.
 - Editor: name, 1-5 stages with sliders or typed DPI (snaps to valid values), hotkey recorder with conflict
   checks, duplicate, delete, `Ctrl+S`. General: next hotkey, popup on/off + preview, start with Windows,
   System/Dark/Light theme, receiver status.
@@ -36,8 +39,8 @@ Push a tag `v<version>` (matching `version` in `app/tauri.conf.json`) and the `R
 installer and `dm220.exe` on GitHub and publishes them as a release:
 
 ```powershell
-git tag v0.1.0
-git push origin v0.1.0
+git tag v0.2.0
+git push origin v0.2.0
 ```
 
 ## Command line

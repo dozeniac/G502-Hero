@@ -1,6 +1,6 @@
 [package]
 name = "dm220-app"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 description = "Tray app with DPI profiles and hotkeys for the Deltaco Gaming DM220"
 
@@ -18,3 +18,7 @@ tauri-plugin-global-shortcut = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-single-instance = "2"
 toml = "0.8"
+
+[target.'cfg(windows)'.dependencies]
+# Low-level mouse hook for hold-to-aim.
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_System_LibraryLoader"] }

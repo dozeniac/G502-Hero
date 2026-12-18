@@ -104,7 +104,10 @@ impl Receiver {
         self.write_table(stages, 1)
     }
 
-    fn write_table(&mut self, stages: &[u32], current: usize) -> Result<()> {
+    /// One write: the stage table with the mouse put on stage `current` (1-based). Takes effect
+    /// at once only if `current` differs from the stage the mouse is on; used for hold-to-aim,
+    /// where the caller knows the stage and needs the shortest switch.
+    pub fn write_table(&mut self, stages: &[u32], current: usize) -> Result<()> {
         let seq = self.next_seq();
         let packet = protocol::dpi_stages_packet(seq, stages, current).map_err(|e| anyhow!(e))?;
         self.send(&packet)

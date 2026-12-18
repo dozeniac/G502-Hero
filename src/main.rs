@@ -4,7 +4,7 @@
 use anyhow::{Result, anyhow};
 use clap::{Parser, Subcommand};
 use dm220::device::Receiver;
-use dm220::profiles::{Profile, Store};
+use dm220::profiles::{Aim, Profile, Store};
 use dm220::protocol;
 
 #[derive(Parser)]
@@ -32,6 +32,16 @@ enum Command {
         /// Also write it to the mouse right away.
         #[arg(long)]
         apply: bool,
+    },
+    /// Set a profile's hold-to-aim DPI (the tray app switches to it while the button is held),
+    /// or `off` to remove it.
+    Aim {
+        name: String,
+        /// DPI while held, or `off`.
+        dpi: String,
+        /// Button to hold: right, back or forward.
+        #[arg(default_value = "right")]
+        button: String,
     },
     /// Delete a saved profile.
     Delete { name: String },
@@ -69,7 +79,8 @@ fn run(cli: Cli) -> Result<()> {
                 let profile = &store.profiles[&name];
                 let marker = if store.active.as_deref() == Some(name.as_str()) { "*" } else { " " };
                 let key = profile.hotkey.as_deref().unwrap_or("");
-                println!("{marker} {name:<16} {:<40} {key}", stages_text(&profile.stages));
+                let aim = profile.aim.map(|a| format!("  aim {} ({:?})", a.dpi, a.button)).unwrap_or_default();
+                println!("{marker} {name:<16} {:<40} {key}{aim}", stages_text(&profile.stages));
             }
             println!("\nSaved in {}", Store::path()?.display());
         }
@@ -86,13 +97,30 @@ fn run(cli: Cli) -> Result<()> {
             let mut store = Store::load()?;
             // Re-saving an existing profile keeps its hotkey and colour.
             let exists = store.profiles.contains_key(&name);
-            let hotkey = store.profiles.get(&name).and_then(|p| p.hotkey.clone());
-            store.upsert(exists.then_some(name.as_str()), &name, Profile { hotkey, ..Profile::new(dpi) })?;
+            let old = store.profiles.get(&name);
+            let (hotkey, aim) = (old.and_then(|p| p.hotkey.clone()), old.and_then(|p| p.aim));
+            store.upsert(exists.then_some(name.as_str()), &name, Profile { hotkey, aim, ..Profile::new(dpi) })?;
             store.fill_missing_hotkeys();
             store.save()?;
             println!("Saved '{name}'.");
             if write_now {
                 apply(&mut store, &name)?;
+            }
+        }
+        Command::Aim { name, dpi, button } => {
+            let mut store = Store::load()?;
+            let mut profile = store.get(&name)?.clone();
+            profile.aim = if dpi.eq_ignore_ascii_case("off") {
+                None
+            } else {
+                let dpi = dpi.parse().map_err(|_| anyhow!("Give a DPI value or `off`, not '{dpi}'."))?;
+                Some(Aim { dpi, button: button.parse().map_err(anyhow::Error::msg)? })
+            };
+            store.upsert(Some(&name), &name, profile.clone())?;
+            store.save()?;
+            match profile.aim {
+                Some(a) => println!("'{name}': hold {:?} for {} DPI (the tray app does the switching).", a.button, a.dpi),
+                None => println!("'{name}': aim DPI off."),
             }
         }
         Command::Delete { name } => {

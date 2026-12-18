@@ -22,6 +22,7 @@ pub fn snapshot(app: &AppHandle) -> Snapshot {
 
 /// Pushes the new state to the tray and the settings window.
 pub fn notify_changed(app: &AppHandle) {
+    crate::aim::sync(app);
     tray::refresh(app);
     let _ = app.emit_to("main", STATE_EVENT, snapshot(app));
 }

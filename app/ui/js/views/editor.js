@@ -4,7 +4,7 @@ import { icon } from "../icons.js";
 import { escapeHtml } from "../hotkey.js";
 import { nearestValid, indexOf, fillPercent } from "../dpi.js";
 import * as recorder from "../recorder.js";
-import { ui, isDirty, savedProfile } from "../state.js";
+import { ui, isDirty, savedProfile, AIM_BUTTONS } from "../state.js";
 
 const LED_NAMES = ["Red", "Green", "Blue", "Magenta", "Yellow"];
 
@@ -27,6 +27,69 @@ function stageRow(i) {
           aria-label="Stage ${i + 1} DPI value"><span class="unit">DPI</span>
       </label>
     </div>`;
+}
+
+function aimCard() {
+  const d = ui.draft;
+  const valid = ui.snap.valid_dpis;
+  const buttons = AIM_BUTTONS.map(
+    ([v, l]) => `<button data-aim-button="${v}" aria-pressed="${d.aimButton === v}">${l}</button>`,
+  ).join("");
+  const body = d.aimOn
+    ? `
+      <div class="stage aim-row">
+        <span class="aim-mark">${icon("crosshair", "icon-sm")}</span>
+        <span class="stage-label">Aim<small>While held</small></span>
+        <input class="slider" id="aim-slider" type="range" min="0" max="${valid.length - 1}" step="1" value="${indexOf(valid, d.aimDpi)}"
+          style="--fill:${fillPercent(valid, d.aimDpi)}%" aria-label="Aim DPI">
+        <label class="dpi-field">
+          <input class="input" id="aim-input" type="number" inputmode="numeric" value="${d.aimDpi}" aria-label="Aim DPI value"><span class="unit">DPI</span>
+        </label>
+      </div>
+      <div id="aim-msg"></div>
+      <div class="row aim-button-row">
+        <div class="row-text"><div class="row-title">Button to hold</div>
+          <div class="row-desc">The click still reaches the game as usual.</div></div>
+        <div class="segmented" role="group" aria-label="Button to hold">${buttons}</div>
+      </div>`
+    : "";
+  return `
+    <section class="card">
+      <div class="card-head">
+        <div><h2>Hold to aim</h2><p class="hint">A different DPI while you hold a mouse button, for steady aim in shooters.
+          Letting go returns to the stage you were on. Works while this profile is on the mouse.</p></div>
+        <button class="toggle" id="aim-toggle" role="switch" aria-checked="${d.aimOn}" aria-label="Hold to aim"></button>
+      </div>
+      ${body}
+    </section>`;
+}
+
+/** Moves the aim slider and field to `dpi`. */
+export function setAim(root, dpi) {
+  const valid = ui.snap.valid_dpis;
+  ui.draft.aimDpi = dpi;
+  const slider = root.querySelector("#aim-slider");
+  slider.value = indexOf(valid, dpi);
+  slider.style.setProperty("--fill", `${fillPercent(valid, dpi)}%`);
+  const field = root.querySelector("#aim-input");
+  if (document.activeElement !== field) field.value = dpi;
+}
+
+export function commitAimTyped(root, raw) {
+  const valid = ui.snap.valid_dpis;
+  const typed = Math.round(Number(raw));
+  const msg = root.querySelector("#aim-msg");
+  if (!Number.isFinite(typed) || raw === "") {
+    root.querySelector("#aim-input").value = ui.draft.aimDpi;
+    return;
+  }
+  const snapped = nearestValid(valid, typed);
+  setAim(root, snapped);
+  root.querySelector("#aim-input").value = snapped;
+  msg.innerHTML =
+    snapped !== typed
+      ? `<div class="field-note">${icon("info", "icon-sm")}${typed} DPI is not available on this sensor. Using ${snapped}.</div>`
+      : "";
 }
 
 function headActions() {
@@ -93,6 +156,7 @@ export function render(root) {
         <div class="card-head"><div><h2>Hotkey</h2><p class="hint">Switches to this profile from anywhere, even in a game.</p></div></div>
         ${recorder.fieldHtml("profile-hotkey", d.hotkey, hotkeyError)}
       </section>
+      ${aimCard()}
       <div id="savebar-slot">${savebar()}</div>
     </div>`;
 }

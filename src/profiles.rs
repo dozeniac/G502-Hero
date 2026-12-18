@@ -48,11 +48,46 @@ pub struct Profile {
     /// Colour slot in the desktop app's palette, fixed once given so a profile keeps its colour.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<usize>,
+    /// Temporary DPI while a mouse button is held (aiming in shooters). Used by the desktop app.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aim: Option<Aim>,
+}
+
+/// Hold-to-aim: while `button` is held the mouse runs at `dpi`, and goes back on release.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Aim {
+    pub dpi: u32,
+    #[serde(default)]
+    pub button: AimButton,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum AimButton {
+    /// Right mouse button (aim down sights in most shooters).
+    #[default]
+    Right,
+    /// Rear side button (Windows calls it X1 / "back").
+    Back,
+    /// Front side button (X2 / "forward").
+    Forward,
+}
+
+impl std::str::FromStr for AimButton {
+    type Err = String;
+    fn from_str(s: &str) -> Result<Self, String> {
+        match s.to_ascii_lowercase().as_str() {
+            "right" => Ok(Self::Right),
+            "back" => Ok(Self::Back),
+            "forward" => Ok(Self::Forward),
+            _ => Err(format!("Unknown button '{s}'. Use right, back or forward.")),
+        }
+    }
 }
 
 impl Profile {
     pub fn new(stages: Vec<u32>) -> Self {
-        Self { stages, hotkey: None, color: None }
+        Self { stages, hotkey: None, color: None, aim: None }
     }
 
     /// Checks every stage before anything is saved or sent, so a typo never half-writes the mouse.
@@ -62,6 +97,9 @@ impl Profile {
         }
         for &dpi in &self.stages {
             protocol::dpi_to_code(dpi).map_err(anyhow::Error::msg)?;
+        }
+        if let Some(aim) = self.aim {
+            protocol::dpi_to_code(aim.dpi).map_err(|e| anyhow::anyhow!("Aim DPI: {e}"))?;
         }
         Ok(())
     }
@@ -321,5 +359,19 @@ mod tests {
         assert_eq!(s.next_name().as_deref(), Some("factory"));
         s.active = Some("original".into());
         assert_eq!(s.next_name().as_deref(), Some("factory"));
+    }
+
+    #[test]
+    fn aim_round_trips_and_validates() {
+        let mut p = Profile::new(vec![800, 1600]);
+        p.aim = Some(Aim { dpi: 400, button: AimButton::Back });
+        let text = toml::to_string(&p).unwrap();
+        let back: Profile = toml::from_str(&text).unwrap();
+        assert_eq!(back, p);
+        // Old files without a button mean the right button.
+        let old: Profile = toml::from_str("stages = [800]\n[aim]\ndpi = 400\n").unwrap();
+        assert_eq!(old.aim, Some(Aim { dpi: 400, button: AimButton::Right }));
+        p.aim = Some(Aim { dpi: 2600, button: AimButton::Right });
+        assert!(p.validate().is_err());
     }
 }
