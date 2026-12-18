@@ -24,8 +24,8 @@ const HEADER_CONST: u8 = 0x01;
 const CMD_STATUS: u8 = 0x20;
 /// Write the DPI stage table.
 const CMD_DPI_STAGES: u8 = 0x05;
-/// Fixed bytes the official app always sends ahead of the stage mask.
-const DPI_PAYLOAD_PREFIX: [u8; 3] = [0x01, 0x12, 0x35];
+/// Fixed bytes ahead of the DPI block: 0x01, then the block length (18 bytes).
+const DPI_PAYLOAD_PREFIX: [u8; 2] = [0x01, 0x12];
 
 /// Index of the battery percentage in a status reply (65 % read as 0x41 while the app showed 65 %).
 const STATUS_BATTERY: usize = 18;
@@ -94,14 +94,24 @@ pub fn status_request(seq: u8) -> [u8; REPORT_LEN] {
 
 /// Builds the DPI table packet. `stages` holds 1 to 5 DPI values; stages beyond its length are
 /// switched off in the enable mask (the DPI button then skips them) and filled with the last value.
-pub fn dpi_stages_packet(seq: u8, stages: &[u32]) -> Result<[u8; REPORT_LEN], String> {
+/// DPI block: `<current stage << 4 | stage count> <enable mask> <5 x u16 LE stage codes>`.
+/// `current` is the 1-based stage the mouse should switch to. The mouse loads a stage's DPI only
+/// when its current stage changes, so a new table takes effect only if `current` differs from the
+/// stage it is on (see `Receiver::set_dpi_stages`). The status reply reports the same
+/// stage/count byte (byte 16), and the official app's profile calls it CurrentDPILevelValue.
+pub fn dpi_stages_packet(seq: u8, stages: &[u32], current: usize) -> Result<[u8; REPORT_LEN], String> {
     if stages.is_empty() || stages.len() > STAGE_COUNT {
         return Err(format!("Give 1 to {STAGE_COUNT} DPI values, got {}.", stages.len()));
+    }
+    if current == 0 || current > stages.len() {
+        return Err(format!("Stage {current} does not exist in a {}-stage table.", stages.len()));
     }
     let mut r = header(CMD_DPI_STAGES, seq);
     let prefix_at = 5;
     r[prefix_at..prefix_at + DPI_PAYLOAD_PREFIX.len()].copy_from_slice(&DPI_PAYLOAD_PREFIX);
-    let mask_at = prefix_at + DPI_PAYLOAD_PREFIX.len();
+    let level_at = prefix_at + DPI_PAYLOAD_PREFIX.len();
+    r[level_at] = ((current as u8) << 4) | stages.len() as u8;
+    let mask_at = level_at + 1;
     r[mask_at] = (1u8 << stages.len()) - 1;
     let last = *stages.last().unwrap();
     for i in 0..STAGE_COUNT {
@@ -162,13 +172,15 @@ mod tests {
         let captured = hex(
             "0c 01 05 00 0a 01 12 35 1f 06 00 03 00 04 00 06 00 2a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
         );
-        let built = dpi_stages_packet(0x0a, &[700, 400, 500, 700, 4800]).unwrap();
+        // The official app sent this while the mouse was on stage 3 of 5 (0x35).
+        let built = dpi_stages_packet(0x0a, &[700, 400, 500, 700, 4800], 3).unwrap();
         assert_eq!(built.to_vec(), captured);
     }
 
     #[test]
     fn fewer_stages_clear_mask_bits() {
-        let p = dpi_stages_packet(1, &[400, 800]).unwrap();
+        let p = dpi_stages_packet(1, &[400, 800], 1).unwrap();
+        assert_eq!(p[7], 0x12);
         assert_eq!(p[8], 0b11);
         assert_eq!(&p[9..19], &[3, 0, 7, 0, 7, 0, 7, 0, 7, 0]);
     }

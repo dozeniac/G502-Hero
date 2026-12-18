@@ -16,6 +16,8 @@ const REPLY_DELAY: Duration = Duration::from_millis(10);
 /// or while the mouse wakes up. A few short retries ride that out.
 const READ_ATTEMPTS: u32 = 4;
 const RETRY_DELAY: Duration = Duration::from_millis(60);
+/// Gap between the two writes of a table change, so the mouse sees two separate stage switches.
+const STAGE_SWITCH_DELAY: Duration = Duration::from_millis(40);
 
 pub struct Receiver {
     dev: HidDevice,
@@ -60,6 +62,11 @@ impl Receiver {
         Err(last_error.unwrap_or_else(|| anyhow!("No reply from the receiver")))
     }
 
+    /// Sends a prepared packet as is, for protocol experiments.
+    pub fn send_raw(&mut self, packet: &[u8; REPORT_LEN]) -> Result<()> {
+        self.send(packet)
+    }
+
     /// The whole status reply, for debugging unknown fields.
     pub fn raw_status(&mut self) -> Result<Vec<u8>> {
         let seq = self.next_seq();
@@ -81,11 +88,25 @@ impl Receiver {
         protocol::parse_status(&reply[..n]).map_err(|e| anyhow!(e))
     }
 
-    /// Writes the stage table. The protocol has no reply for this; a write the receiver refuses
-    /// fails here, anything else is in flight to the mouse.
+    /// Writes the stage table and puts the mouse on stage 1 with the new value in effect.
+    ///
+    /// The mouse only loads a stage's DPI when its current stage changes, so a single write that
+    /// keeps it on the same stage would not change the speed until the DPI button is pressed.
+    /// First switch it to stage 2 of a table of at least two stages, then to stage 1 of the real
+    /// table: the second switch always loads the new stage 1 value.
     pub fn set_dpi_stages(&mut self, stages: &[u32]) -> Result<()> {
+        let mut detour = stages.to_vec();
+        if detour.len() < 2 {
+            detour.push(detour[0]);
+        }
+        self.write_table(&detour, 2)?;
+        sleep(STAGE_SWITCH_DELAY);
+        self.write_table(stages, 1)
+    }
+
+    fn write_table(&mut self, stages: &[u32], current: usize) -> Result<()> {
         let seq = self.next_seq();
-        let packet = protocol::dpi_stages_packet(seq, stages).map_err(|e| anyhow!(e))?;
+        let packet = protocol::dpi_stages_packet(seq, stages, current).map_err(|e| anyhow!(e))?;
         self.send(&packet)
     }
 }

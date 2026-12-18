@@ -62,15 +62,22 @@ All commands are 33-byte feature reports on the vendor collection (usage page `0
 | 4 | sequence number |
 | 5.. | payload |
 
-- **Status** `0x20`, no payload. Read the reply with GetFeature: bytes 8-12 = ASCII firmware id (`M8382`), byte 18 = battery %.
-- **DPI stages** `0x05`, payload `01 12 35 <mask> <s1 lo> <s1 hi> ... <s5 lo> <s5 hi>`.
+- **Status** `0x20`, no payload. Read the reply with GetFeature: bytes 8-12 = ASCII firmware id (`M8382`), byte 16 = stage/count, byte 18 = battery %.
+  Byte 3 = `02` and byte 21 = `00` while the mouse is idle. Bytes past ~22 are sometimes stale buffer contents.
+- **Mouse to host**: input report `05 06 01 01 <stage>` on Col03 when the DPI button changes the stage.
+- **DPI stages** `0x05`, payload `01 12 <level> <mask> <s1 lo> <s1 hi> ... <s5 lo> <s5 hi>` (`0x12` = 18-byte block).
+  `level` = current stage << 4 | stage count (`0x35` = stage 3 of 5); the status reply has the same byte at index 16.
   `mask` bit n enables stage n (`0x1F` = all 5). Each stage code: `dpi/100 - 1` up to 2400, `dpi/100 - 6` from 3000. The high byte is always 0 in the app.
+  **The mouse loads a stage's DPI only when its current stage changes.** Writing a new table while staying on the
+  same stage changes nothing until the DPI button is pressed. `dm220` writes twice: once on stage 2, then the real
+  table on stage 1, so the new value is in effect at once.
 
 The mouse does not report its stored stages, so `dm220` remembers the last applied profile itself.
 
 ## tools/hidspy
 
-A 32-bit `hid.dll` proxy that logs feature reports to `hidspy.log`. To capture another feature:
+A 32-bit `hid.dll` proxy that logs feature reports to `hidspy.log`, plus `CreateFileW` paths of the receiver's
+collections and `ReadFile`/`WriteFile` on them (patched into the exe's import table). To capture another feature:
 
 ```powershell
 cd tools/hidspy
