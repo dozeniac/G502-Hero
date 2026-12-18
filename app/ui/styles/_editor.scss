@@ -1,0 +1,314 @@
+// Profile editor: header, DPI stage rows with LED-tinted sliders, hotkey field, hold to aim.
+@use "tokens" as *;
+@use "mixins" as *;
+
+.editor-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 52px;
+
+  .swatch {
+    width: 18px;
+    height: 18px;
+    border-radius: 6px;
+  }
+
+  // Narrowest windows: the pill keeps only its dot.
+  @include below($bp-narrow) {
+    .pill {
+      padding: 0 7px;
+    }
+
+    .pill-text {
+      display: none;
+    }
+  }
+}
+
+.name-input {
+  flex: 1;
+  min-width: 120px;
+  height: 44px;
+  padding: 0 var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font: 700 var(--text-2xl) / 1 var(--font-display);
+  outline: none;
+  user-select: text;
+  @include transition(border-color, background);
+
+  &:hover {
+    border-color: var(--border-strong);
+  }
+
+  &:focus-visible {
+    box-shadow: none;
+  }
+
+  &:focus {
+    border-color: var(--accent);
+    background: var(--surface);
+  }
+}
+
+.head-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+// "Save & apply" / "Apply to mouse", shortened in narrow windows rather than wrapped.
+.btn-label-short {
+  display: none;
+}
+
+@include below($bp-narrow) {
+  .btn-label {
+    display: none;
+  }
+
+  .btn-label-short {
+    display: inline;
+  }
+
+  .card-head {
+    flex-wrap: wrap;
+  }
+}
+
+.count-control {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+// ---------- DPI stages ----------
+
+.stages {
+  display: flex;
+  flex-direction: column;
+}
+
+/// Columns of a stage row: LED, label, slider, number field.
+@mixin stage-columns($led, $label, $field, $gap) {
+  grid-template-columns: $led $label minmax(0, 1fr) $field;
+  gap: $gap;
+}
+
+.stage {
+  display: grid;
+  @include stage-columns(22px, 96px, 128px, var(--space-4));
+  align-items: center;
+  height: 56px;
+  border-top: 1px solid var(--border);
+  transition: opacity var(--normal);
+
+  @include below($bp-compact) {
+    @include stage-columns(18px, 88px, 112px, var(--space-3));
+  }
+
+  @include below($bp-narrow) {
+    @include stage-columns(14px, 76px, 100px, var(--space-2));
+  }
+
+  &:first-child {
+    border-top: none;
+  }
+
+  &.off {
+    opacity: 0.38;
+
+    .led {
+      box-shadow: none;
+    }
+  }
+
+  // The stage the mouse is on: a soft band in the stage's LED colour.
+  &.current {
+    margin: 0 calc(-1 * var(--space-3));
+    padding: 0 var(--space-3);
+    border-top-color: transparent;
+    border-radius: var(--radius-sm);
+    background: tint(var(--led), 10%);
+
+    + .stage {
+      border-top-color: transparent;
+    }
+
+    .stage-label small {
+      color: var(--success);
+      font-weight: 600;
+    }
+  }
+}
+
+.led {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--led);
+  box-shadow: 0 0 10px tint(var(--led), 55%);
+}
+
+.stage-label {
+  font-weight: 600;
+
+  small {
+    display: block;
+    color: var(--text-3);
+    font-size: var(--text-xs);
+    font-weight: 400;
+  }
+}
+
+// Range slider tinted with the row's --led colour; --fill is set from TS.
+.slider {
+  --fill: 0%;
+  $thumb: 18px;
+  $track: 6px;
+
+  width: 100%;
+  height: 22px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+
+  &:disabled {
+    cursor: default;
+  }
+
+  &::-webkit-slider-runnable-track {
+    height: $track;
+    border-radius: 999px;
+    background: linear-gradient(to right, var(--led) var(--fill), var(--track) var(--fill));
+  }
+
+  &::-webkit-slider-thumb {
+    width: $thumb;
+    height: $thumb;
+    margin-top: ($track - $thumb) * 0.5;
+    border: 3px solid var(--led);
+    border-radius: 50%;
+    background: var(--surface);
+    -webkit-appearance: none;
+    transition: transform var(--fast);
+  }
+
+  &:not(:disabled):hover::-webkit-slider-thumb,
+  &:focus-visible::-webkit-slider-thumb {
+    transform: scale(1.15);
+  }
+
+  &:focus-visible {
+    box-shadow: none;
+
+    &::-webkit-slider-thumb {
+      box-shadow: var(--focus);
+    }
+  }
+}
+
+.dpi-field {
+  position: relative;
+
+  .input {
+    width: 100%;
+    padding-right: 40px;
+    text-align: right;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+
+    &::-webkit-inner-spin-button {
+      display: none;
+    }
+  }
+
+  .unit {
+    position: absolute;
+    top: 50%;
+    right: 12px;
+    transform: translateY(-50%);
+    color: var(--text-3);
+    font-size: var(--text-xs);
+    font-weight: 600;
+    pointer-events: none;
+  }
+}
+
+// ---------- hotkey capture ----------
+
+.hotkey {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+
+  &-capture {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-width: 230px;
+    height: 40px;
+    padding: 0 var(--space-3);
+    border: 1px dashed var(--border-strong);
+    border-radius: var(--radius-sm);
+    background: var(--surface-2);
+    color: var(--text-2);
+    cursor: pointer;
+    @include transition(border-color, background);
+
+    &:hover {
+      border-color: var(--text-3);
+    }
+
+    &.recording {
+      border-style: solid;
+      border-color: var(--accent);
+      background: tint(var(--accent), 8%, var(--surface-2));
+      color: var(--text);
+    }
+
+    .placeholder {
+      font-size: var(--text-sm);
+    }
+  }
+}
+
+.recording-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: pulse 1s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+// ---------- hold to aim: one stage-shaped row, then the button choice ----------
+
+.aim-row {
+  --led: var(--accent);
+  border-top: none;
+}
+
+.aim-mark {
+  display: grid;
+  place-items: center;
+  color: var(--accent);
+}
+
+.aim-button-row {
+  margin-top: var(--space-2);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}

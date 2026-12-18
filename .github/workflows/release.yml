@@ -28,6 +28,20 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/ui/package-lock.json
+
+      # The UI is TypeScript + SCSS. Built before the tests because the app crate embeds ui/dist;
+      # `cargo tauri build` runs `npm run build` (typecheck + Vite) again on its own.
+      - name: Build the UI
+        working-directory: app/ui
+        run: |
+          npm ci
+          npm run build
+
       - name: Test
         run: cargo test --workspace --locked
 

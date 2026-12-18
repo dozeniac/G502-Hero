@@ -1,0 +1,61 @@
+// Page reset, icons and scrollbars.
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font: var(--text-md) / 1.45 var(--font);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  overflow: hidden;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
+
+.icon {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+
+  &-sm {
+    width: 15px;
+    height: 15px;
+  }
+}
+
+// Scrollbars that stay out of the way.
+::-webkit-scrollbar {
+  width: 10px;
+
+  &-thumb {
+    border: 3px solid transparent;
+    border-radius: 999px;
+    background: var(--surface-3) padding-box;
+  }
+
+  &-track {
+    background: transparent;
+  }
+}

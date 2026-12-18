@@ -5,3 +5,7 @@
 
 # Local Taskitty link (absolute path on this machine).
 /taskitty.json
+
+# UI build: npm packages and Vite output (built by `cargo tauri build`).
+/app/ui/node_modules
+/app/ui/dist

@@ -21,16 +21,29 @@ const PATHS = {
   undo: '<path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/>',
   info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
   plug: '<path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/>',
-};
+  gauge: '<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>',
+} as const;
 
-export function icon(name, cls = "") {
+export type IconName = keyof typeof PATHS;
+
+/** SVG markup of one icon; `cls` adds size classes such as "icon-sm". */
+export function icon(name: IconName, cls = ""): string {
   return `<svg class="icon ${cls}" viewBox="0 0 24 24" aria-hidden="true">${PATHS[name]}</svg>`;
 }
 
+/** Bare path markup, for SVGs styled outside the .icon class (the popup). */
+export function iconPaths(name: IconName): string {
+  return PATHS[name];
+}
+
+/** Battery charge at or below which the battery icon turns red / amber. */
+const BATTERY_LOW = 15;
+const BATTERY_WARN = 30;
+
 /** Battery outline with a fill bar sized to the charge. */
-export function batteryIcon(percent) {
+export function batteryIcon(percent: number): string {
   const width = Math.max(1.5, Math.round((12 * Math.min(100, percent)) / 100));
-  const color = percent <= 15 ? "var(--danger)" : percent <= 30 ? "var(--warning)" : "currentColor";
+  const color = percent <= BATTERY_LOW ? "var(--danger)" : percent <= BATTERY_WARN ? "var(--warning)" : "currentColor";
   return `<svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true">
     <rect width="18" height="11" x="2" y="6.5" rx="2.5"/><path d="M22 10.5v3"/>
     <rect x="5" y="9.5" width="${width}" height="5" rx="1" fill="${color}" stroke="none"/></svg>`;

@@ -1,13 +1,23 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "DM220",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "identifier": "ch.sysout.dm220",
   "build": {
-    "frontendDist": "ui"
+    "beforeDevCommand": {
+      "script": "npm run dev",
+      "cwd": "ui",
+      "wait": false
+    },
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": {
+      "script": "npm run build",
+      "cwd": "ui"
+    },
+    "frontendDist": "ui/dist"
   },
   "app": {
-    "withGlobalTauri": true,
+    "withGlobalTauri": false,
     "windows": [
       {
         "label": "main",
@@ -42,7 +52,14 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis"],
-    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.ico"]
+    "targets": [
+      "nsis"
+    ],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.ico"
+    ]
   }
 }

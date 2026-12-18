@@ -1,0 +1,106 @@
+// Design tokens. Emitted as CSS custom properties so the theme can switch at runtime
+// ([data-theme] on <html>); SCSS maps keep each theme's values in one place.
+@use "sass:list";
+@use "sass:map";
+@use "sass:string";
+
+// Written as raw CSS so the family names keep their quotes in the output.
+$fonts: (
+  font: string.unquote('"Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif'),
+  font-display: string.unquote('"Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif'),
+  mono: string.unquote('"Cascadia Mono", "Consolas", monospace'),
+);
+
+$text-sizes: (xs: 12px, sm: 13px, md: 14px, lg: 16px, xl: 20px, 2xl: 26px);
+$spaces: (1: 4px, 2: 8px, 3: 12px, 4: 16px, 5: 20px, 6: 24px, 8: 32px);
+$radii: (radius-sm: 6px, radius: 10px, radius-lg: 14px);
+
+$brand: (
+  // Deltaco orange: the DM220 logo colour.
+  accent: #ff8a1f,
+  accent-strong: #ff9d42,
+  accent-ink: #1a1006,
+  danger: #f0524f,
+  success: #3ecf7a,
+  warning: #f5b83d,
+);
+
+// Stage LED colours, as the mouse shows them (softened a little for screens).
+$leds: (#ff4d4d, #3ddc6a, #4d7cff, #e35cf5, #ffd23b);
+
+$motion: (ease: cubic-bezier(0.2, 0.7, 0.2, 1), fast: 120ms, normal: 200ms);
+
+$themes: (
+  dark: (
+    bg: #0e0e10,
+    sidebar: #131316,
+    surface: #18181c,
+    surface-2: #1f1f24,
+    surface-3: #2a2a31,
+    border: #26262c,
+    border-strong: #34343c,
+    text: #ececf1,
+    text-2: #a8a8b3,
+    text-3: #74747f,
+    track: #2c2c34,
+    shadow: 0 8px 30px rgba(0, 0, 0, 0.45),
+  ),
+  light: (
+    bg: #f4f4f6,
+    sidebar: #ebebef,
+    surface: #ffffff,
+    surface-2: #f3f3f6,
+    surface-3: #e6e6eb,
+    border: #e0e0e6,
+    border-strong: #cdcdd6,
+    text: #17171c,
+    text-2: #55555f,
+    text-3: #868691,
+    track: #dedee5,
+    // A deeper orange keeps contrast on white.
+    accent: #f07800,
+    accent-strong: #e06c00,
+    accent-ink: #ffffff,
+    shadow: 0 8px 30px rgba(20, 20, 30, 0.12),
+  ),
+);
+
+// Window widths where the layout tightens (see _layout.scss / _editor.scss).
+$bp-compact: 900px;
+$bp-narrow: 820px;
+
+@mixin custom-properties($map, $prefix: "") {
+  @each $name, $value in $map {
+    --#{$prefix}#{$name}: #{$value};
+  }
+}
+
+@mixin theme($name) {
+  color-scheme: $name;
+  @include custom-properties(map.get($themes, $name));
+  --focus: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
+}
+
+@mixin root-tokens {
+  :root {
+    @include custom-properties($fonts);
+    @include custom-properties($text-sizes, "text-");
+    @include custom-properties($spaces, "space-");
+    @include custom-properties($radii);
+    @include custom-properties($brand);
+    @include custom-properties($motion);
+    @for $i from 1 through list.length($leds) {
+      --led-#{$i}: #{list.nth($leds, $i)};
+    }
+  }
+}
+
+@mixin themes {
+  :root,
+  [data-theme="dark"] {
+    @include theme(dark);
+  }
+  [data-theme="light"] {
+    @include theme(light);
+  }
+}

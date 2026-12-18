@@ -36,10 +36,18 @@ Close Deltaco's own app first: both talk to the receiver.
 - Closing the window keeps it in the tray; Quit is in the tray menu. Starting it again shows the window.
 - Edits made with the CLI show up in the app within a second.
 
+The UI (`app/ui`) is TypeScript and SCSS, bundled by Vite; building needs Node 20 or newer. `cargo tauri`
+runs the UI build itself (`npm run build`: typecheck, then Vite into `app/ui/dist`).
+
 ```powershell
+cd app\ui; npm ci; cd ..  # once: UI packages
 cargo tauri build          # installer: target\release\bundle\nsis\DM220_*_x64-setup.exe
-cargo run -p dm220-app     # or run it from source
+cargo tauri dev            # run from source with UI hot reload (Vite on port 1420)
 ```
+
+UI layout: `src/main.ts` (settings window) and `src/popup.ts` (switch popup), views in `src/views`, shared
+types for the Rust snapshot in `src/types.ts`. Styles: `styles/app.scss` and `styles/popup.scss` pull in the
+partials; colours, sizes and themes are SCSS maps in `styles/_tokens.scss`, emitted as CSS variables.
 
 App settings live next to the profiles in `%APPDATA%\dm220\app.toml`. Set `DM220_CONFIG_DIR` to keep both
 somewhere else (a portable setup, or a separate set of profiles; the screenshots use one).
@@ -50,8 +58,8 @@ Push a tag `v<version>` (matching `version` in `app/tauri.conf.json`) and the `R
 installer and `dm220.exe` on GitHub and publishes them as a release:
 
 ```powershell
-git tag v0.2.1
-git push origin v0.2.1
+git tag v0.2.2
+git push origin v0.2.2
 ```
 
 ## Command line

@@ -4,22 +4,26 @@
 const MODIFIER_CODES = new Set([
   "ControlLeft", "ControlRight", "AltLeft", "AltRight", "ShiftLeft", "ShiftRight", "MetaLeft", "MetaRight",
 ]);
-const DISPLAY = { Numpad: "Num ", Backquote: "`", Minus: "-", Equal: "=", Comma: ",", Period: ".", Slash: "/" };
+const DISPLAY: Record<string, string> = {
+  Numpad: "Num ", Backquote: "`", Minus: "-", Equal: "=", Comma: ",", Period: ".", Slash: "/",
+};
+
+export type Recorded = { hotkey: string } | { error: string };
 
 /** Main key name from KeyboardEvent.code: KeyA -> A, Digit1 -> 1, F5 -> F5, others as-is. */
-function keyName(code) {
+function keyName(code: string): string {
   if (code.startsWith("Key")) return code.slice(3);
   if (code.startsWith("Digit")) return code.slice(5);
   return code;
 }
 
 /**
- * Turns a keydown into a hotkey string, or null while only modifiers are held.
+ * Turns a keydown into a hotkey, or null while only modifiers are held.
  * Needs at least one modifier, except for F-keys, so normal typing never becomes a hotkey.
  */
-export function fromEvent(e) {
+export function fromEvent(e: KeyboardEvent): Recorded | null {
   if (MODIFIER_CODES.has(e.code)) return null;
-  const mods = [];
+  const mods: string[] = [];
   if (e.ctrlKey) mods.push("Ctrl");
   if (e.altKey) mods.push("Alt");
   if (e.shiftKey) mods.push("Shift");
@@ -29,7 +33,7 @@ export function fromEvent(e) {
   return { hotkey: [...mods, key].join("+") };
 }
 
-export function keysHtml(hotkey) {
+export function keysHtml(hotkey: string | null | undefined): string {
   if (!hotkey) return "";
   const parts = hotkey.split("+").map((p) => {
     const nice = Object.entries(DISPLAY).reduce((s, [from, to]) => s.replace(from, to), p);
@@ -38,11 +42,14 @@ export function keysHtml(hotkey) {
   return `<span class="keys">${parts.join("")}</span>`;
 }
 
-export function same(a, b) {
-  const norm = (k) => (k || "").toUpperCase().split("+").map((s) => s.trim()).sort().join("+");
+/** Same hotkey regardless of case and modifier order. */
+export function same(a: string | null | undefined, b: string | null | undefined): boolean {
+  const norm = (k: string | null | undefined) => (k ?? "").toUpperCase().split("+").map((s) => s.trim()).sort().join("+");
   return norm(a) === norm(b);
 }
 
-export function escapeHtml(s) {
-  return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+
+export function escapeHtml(s: unknown): string {
+  return String(s).replace(/[&<>"']/g, (c) => ESCAPES[c]);
 }

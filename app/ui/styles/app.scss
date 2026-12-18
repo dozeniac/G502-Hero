@@ -1,0 +1,9 @@
+// Settings window. Order matters: tokens, base, primitives, then the shell and each view.
+@use "root";
+@use "themes";
+@use "base";
+@use "components";
+@use "layout";
+@use "sidebar";
+@use "editor";
+@use "views";

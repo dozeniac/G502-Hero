@@ -1,6 +1,6 @@
 [package]
 name = "dm220-app"
-version = "0.2.1"
+version = "0.2.2"
 edition = "2024"
 description = "Tray app with DPI profiles and hotkeys for the Deltaco Gaming DM220"
 

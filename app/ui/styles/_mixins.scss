@@ -1,0 +1,53 @@
+// Small helpers shared by the partials.
+@use "sass:list";
+
+/// Styles for windows narrower than `$width`.
+@mixin below($width) {
+  @media (max-width: $width) {
+    @content;
+  }
+}
+
+/// `$color` mixed into `$base` at `$amount`: tinted backgrounds and borders.
+@function tint($color, $amount, $base: transparent) {
+  @return color-mix(in srgb, #{$color} #{$amount}, #{$base});
+}
+
+@mixin ellipsis {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/// Coloured dot with a soft ring, for status indicators.
+@mixin status-dot($color, $size: 9px) {
+  width: $size;
+  height: $size;
+  flex: none;
+  border-radius: 50%;
+  @include status-color($color);
+}
+
+@mixin status-color($color) {
+  background: $color;
+  box-shadow: 0 0 0 3px tint($color, 22%);
+}
+
+/// Inline message under a field (error, note).
+@mixin field-message($color) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: var(--space-2);
+  color: $color;
+  font-size: var(--text-sm);
+}
+
+/// Short transitions (var(--fast)) on each property given.
+@mixin transition($props...) {
+  $list: ();
+  @each $p in $props {
+    $list: list.append($list, $p var(--fast), comma);
+  }
+  transition: $list;
+}

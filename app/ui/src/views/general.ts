@@ -1,24 +1,31 @@
 // General settings: next-profile hotkey, popup, autostart, theme, receiver details, files.
-import { icon, batteryIcon } from "../icons.js";
-import { escapeHtml } from "../hotkey.js";
-import * as recorder from "../recorder.js";
-import { ui } from "../state.js";
+import { icon, batteryIcon } from "../icons";
+import { escapeHtml } from "../hotkey";
+import * as recorder from "../recorder";
+import { ui } from "../state";
+import type { Theme } from "../types";
 
-const THEMES = [
+const THEMES: ReadonlyArray<readonly [Theme, string]> = [
   ["system", "System"],
   ["dark", "Dark"],
   ["light", "Light"],
 ];
 
-function toggle(id, on, label) {
+function toggle(id: string, on: boolean, label: string): string {
   return `<button class="toggle" id="${id}" role="switch" aria-checked="${on}" aria-label="${label}"></button>`;
 }
 
-export function render(root) {
+export function render(root: HTMLElement): void {
   const s = ui.snap;
   const r = s.receiver;
-  const themes = THEMES.map(([v, l]) => `<button data-theme-choice="${v}" aria-pressed="${s.settings.theme === v}">${l}</button>`).join("");
-  const firstProfile = s.profiles[0]?.name;
+  const themes = THEMES.map(
+    ([v, l]) => `<button data-theme-choice="${v}" aria-pressed="${s.settings.theme === v}">${l}</button>`,
+  ).join("");
+  const hasProfiles = s.profiles.length > 0;
+  const status = r.connected
+    ? `<span class="pill pill-success"><span class="dot"></span>Connected</span>`
+    : `<span class="pill pill-danger"><span class="dot"></span>Not found</span>`;
+  const battery = r.battery != null ? `<span class="battery">${batteryIcon(r.battery)}</span> ${r.battery}%` : "–";
   root.innerHTML = `
     <div class="view">
       <h1 class="view-title">General</h1>
@@ -33,7 +40,7 @@ export function render(root) {
           <div class="row-text"><div class="row-title">Show popup when switching</div>
             <div class="row-desc">A short card at the bottom of the screen when you switch profile or press the DPI button.</div></div>
           <div class="row-actions">
-            <button class="btn btn-ghost" data-action="preview" ${firstProfile ? "" : "disabled"}>${icon("eye", "icon-sm")}Preview</button>
+            <button class="btn btn-ghost" data-action="preview" ${hasProfiles ? "" : "disabled"}>${icon("eye", "icon-sm")}Preview</button>
             ${toggle("show-popup", s.settings.show_popup, "Show popup when switching")}
           </div>
         </div>
@@ -62,11 +69,9 @@ export function render(root) {
           <button class="btn btn-outline" data-action="refresh">${icon("refresh", "icon-sm")}Refresh</button>
         </div>
         <div class="facts">
-          <div class="fact"><div class="fact-label">Status</div>
-            <div class="fact-value">${r.connected ? `<span class="pill pill-success"><span class="dot"></span>Connected</span>` : `<span class="pill pill-danger"><span class="dot"></span>Not found</span>`}</div></div>
-          <div class="fact"><div class="fact-label">Battery</div>
-            <div class="fact-value">${r.battery != null ? `<span class="battery">${batteryIcon(r.battery)}</span> ${r.battery}%` : "–"}</div></div>
-          <div class="fact"><div class="fact-label">Firmware</div><div class="fact-value">${escapeHtml(r.firmware || "–")}</div></div>
+          <div class="fact"><div class="fact-label">Status</div><div class="fact-value">${status}</div></div>
+          <div class="fact"><div class="fact-label">Battery</div><div class="fact-value">${battery}</div></div>
+          <div class="fact"><div class="fact-label">Firmware</div><div class="fact-value">${escapeHtml(r.firmware ?? "–")}</div></div>
         </div>
       </section>
     </div>`;

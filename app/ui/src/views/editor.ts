@@ -1,36 +1,39 @@
-// Profile editor: name, DPI stages, hotkey. Edits go into ui.draft and update the page in place,
-// so typing never loses focus; only structural changes re-render.
-import { icon } from "../icons.js";
-import { escapeHtml } from "../hotkey.js";
-import { nearestValid, indexOf, fillPercent } from "../dpi.js";
-import * as recorder from "../recorder.js";
-import { ui, isDirty, savedProfile, AIM_BUTTONS } from "../state.js";
+// Profile editor: name, DPI stages, hotkey, hold to aim. Edits go into the draft and update the
+// page in place, so typing never loses focus; only structural changes re-render.
+import { icon } from "../icons";
+import { escapeHtml } from "../hotkey";
+import { nearestValid, indexOf, fillPercent } from "../dpi";
+import { $, $all, $maybe } from "../dom";
+import * as recorder from "../recorder";
+import { ui, draft, isDirty, savedProfile, AIM_BUTTONS } from "../state";
 
+/** LED colour the mouse shows for each stage, in stage order. */
 const LED_NAMES = ["Red", "Green", "Blue", "Magenta", "Yellow"];
 
-function stageRow(i) {
-  const d = ui.draft;
+function stageRow(i: number): string {
+  const d = draft();
   const valid = ui.snap.valid_dpis;
   const off = i >= d.count;
   const dpi = d.stages[i];
   // The stage the mouse is on right now (DPI button or last switch), for the profile on the mouse.
-  const current = !off && d.originalName && ui.snap.active === d.originalName && ui.snap.current_stage === i + 1;
+  const current = !off && !!d.originalName && ui.snap.active === d.originalName && ui.snap.current_stage === i + 1;
   const sub = off ? "Off" : current ? "In use now" : `${LED_NAMES[i]} LED`;
+  const disabled = off ? "disabled" : "";
   return `
     <div class="stage ${off ? "off" : ""} ${current ? "current" : ""}" data-stage="${i}" style="--led:var(--led-${i + 1})">
       <span class="led" title="${LED_NAMES[i]} LED on the mouse"></span>
       <span class="stage-label">Stage ${i + 1}<small>${sub}</small></span>
       <input class="slider" type="range" min="0" max="${valid.length - 1}" step="1" value="${indexOf(valid, dpi)}"
-        style="--fill:${fillPercent(valid, dpi)}%" data-i="${i}" ${off ? "disabled" : ""} aria-label="Stage ${i + 1} DPI">
+        style="--fill:${fillPercent(valid, dpi)}%" data-i="${i}" ${disabled} aria-label="Stage ${i + 1} DPI">
       <label class="dpi-field">
-        <input class="input dpi-input" type="number" inputmode="numeric" value="${dpi}" data-i="${i}" ${off ? "disabled" : ""}
+        <input class="input dpi-input" type="number" inputmode="numeric" value="${dpi}" data-i="${i}" ${disabled}
           aria-label="Stage ${i + 1} DPI value"><span class="unit">DPI</span>
       </label>
     </div>`;
 }
 
-function aimCard() {
-  const d = ui.draft;
+function aimCard(): string {
+  const d = draft();
   const valid = ui.snap.valid_dpis;
   const buttons = AIM_BUTTONS.map(
     ([v, l]) => `<button data-aim-button="${v}" aria-pressed="${d.aimButton === v}">${l}</button>`,
@@ -64,36 +67,47 @@ function aimCard() {
     </section>`;
 }
 
-/** Moves the aim slider and field to `dpi`. */
-export function setAim(root, dpi) {
+/** Points a slider and its number field at `dpi`, leaving the field alone while it is typed in. */
+function showDpi(slider: HTMLInputElement, field: HTMLInputElement, dpi: number): void {
   const valid = ui.snap.valid_dpis;
-  ui.draft.aimDpi = dpi;
-  const slider = root.querySelector("#aim-slider");
-  slider.value = indexOf(valid, dpi);
+  slider.value = String(indexOf(valid, dpi));
   slider.style.setProperty("--fill", `${fillPercent(valid, dpi)}%`);
-  const field = root.querySelector("#aim-input");
-  if (document.activeElement !== field) field.value = dpi;
+  if (document.activeElement !== field) field.value = String(dpi);
 }
 
-export function commitAimTyped(root, raw) {
-  const valid = ui.snap.valid_dpis;
+/** Snaps a typed value to one the sensor supports; returns the value, or null if not a number. */
+function snapTyped(raw: string): { typed: number; snapped: number } | null {
   const typed = Math.round(Number(raw));
-  const msg = root.querySelector("#aim-msg");
-  if (!Number.isFinite(typed) || raw === "") {
-    root.querySelector("#aim-input").value = ui.draft.aimDpi;
+  if (!Number.isFinite(typed) || raw === "") return null;
+  return { typed, snapped: nearestValid(ui.snap.valid_dpis, typed) };
+}
+
+function snapNote(typed: number, snapped: number, detail: string): string {
+  return snapped !== typed
+    ? `<div class="field-note">${icon("info", "icon-sm")}${typed} DPI is not available on this sensor${detail}. Using ${snapped}.</div>`
+    : "";
+}
+
+/** Moves the aim slider and field to `dpi`. */
+export function setAim(root: HTMLElement, dpi: number): void {
+  draft().aimDpi = dpi;
+  showDpi($<HTMLInputElement>(root, "#aim-slider"), $<HTMLInputElement>(root, "#aim-input"), dpi);
+}
+
+export function commitAimTyped(root: HTMLElement, raw: string): void {
+  const field = $<HTMLInputElement>(root, "#aim-input");
+  const result = snapTyped(raw);
+  if (!result) {
+    field.value = String(draft().aimDpi);
     return;
   }
-  const snapped = nearestValid(valid, typed);
-  setAim(root, snapped);
-  root.querySelector("#aim-input").value = snapped;
-  msg.innerHTML =
-    snapped !== typed
-      ? `<div class="field-note">${icon("info", "icon-sm")}${typed} DPI is not available on this sensor. Using ${snapped}.</div>`
-      : "";
+  setAim(root, result.snapped);
+  field.value = String(result.snapped);
+  $(root, "#aim-msg").innerHTML = snapNote(result.typed, result.snapped, "");
 }
 
-function headActions() {
-  const saved = !!ui.draft.originalName;
+function headActions(): string {
+  const saved = !!draft().originalName;
   const connected = ui.snap.receiver.connected;
   const label = isDirty() ? "Save &amp; apply" : "Apply to mouse";
   // Narrow windows show the short label (CSS picks one).
@@ -106,16 +120,16 @@ function headActions() {
       ${icon("zap", "icon-sm")}<span class="btn-label">${label}</span><span class="btn-label-short">${short}</span></button>`;
 }
 
-function activePill() {
-  const d = ui.draft;
+function activePill(): string {
+  const d = draft();
   return d.originalName && ui.snap.active === d.originalName && !isDirty()
     ? `<span class="pill pill-success" title="These stages are on the mouse"><span class="dot"></span><span class="pill-text">Active</span></span>`
     : "";
 }
 
-function savebar() {
+function savebar(): string {
   if (!isDirty()) return "";
-  const text = ui.draft.originalName ? "Unsaved changes" : "New profile, not saved yet";
+  const text = draft().originalName ? "Unsaved changes" : "New profile, not saved yet";
   return `
     <div class="savebar">
       <span class="savebar-text">${text}</span>
@@ -124,19 +138,21 @@ function savebar() {
     </div>`;
 }
 
-export function render(root) {
-  const d = ui.draft;
+export function render(root: HTMLElement): void {
+  const d = draft();
   const saved = d.originalName ? savedProfile(d.originalName) : null;
   const color = saved ? saved.color : "var(--text-3)";
   const hotkeyError = saved && saved.hotkey === d.hotkey ? saved.hotkey_error : null;
   const counts = Array.from({ length: ui.snap.max_stages }, (_, i) => i + 1)
     .map((n) => `<button data-count="${n}" aria-pressed="${n === d.count}" title="${n} stage${n > 1 ? "s" : ""}">${n}</button>`)
     .join("");
+  const banner = ui.snap.receiver.connected
+    ? ""
+    : `<div class="banner">${icon("plug")}<span class="banner-text"><b>Receiver not found.</b> Profiles still save; plug in the DM220 dongle to apply them.</span>
+         <button class="btn btn-outline" data-action="refresh">${icon("refresh", "icon-sm")}Retry</button></div>`;
   root.innerHTML = `
     <div class="view">
-      ${ui.snap.receiver.connected ? "" : `
-        <div class="banner">${icon("plug")}<span class="banner-text"><b>Receiver not found.</b> Profiles still save; plug in the DM220 dongle to apply them.</span>
-          <button class="btn btn-outline" data-action="refresh">${icon("refresh", "icon-sm")}Retry</button></div>`}
+      ${banner}
       <div class="editor-head">
         <span class="swatch" style="--item-color:${color}"></span>
         <input class="name-input" id="name" maxlength="32" value="${escapeHtml(d.name)}" spellcheck="false" aria-label="Profile name">
@@ -162,53 +178,43 @@ export function render(root) {
 }
 
 /** Refreshes the parts that depend on whether the draft differs from the saved profile. */
-export function refreshDirty(root) {
-  const slot = root.querySelector("#savebar-slot");
+export function refreshDirty(root: HTMLElement): void {
+  const slot = $maybe(root, "#savebar-slot");
   if (!slot) return;
   const wasShown = !!slot.firstElementChild;
   if (wasShown !== isDirty()) slot.innerHTML = savebar();
-  root.querySelector("#head-actions").innerHTML = headActions();
-  root.querySelector("#active-pill").innerHTML = activePill();
+  $(root, "#head-actions").innerHTML = headActions();
+  $(root, "#active-pill").innerHTML = activePill();
 }
 
-export function setStage(root, i, dpi) {
-  const valid = ui.snap.valid_dpis;
-  ui.draft.stages[i] = dpi;
-  const row = root.querySelector(`.stage[data-stage="${i}"]`);
-  const slider = row.querySelector(".slider");
-  slider.value = indexOf(valid, dpi);
-  slider.style.setProperty("--fill", `${fillPercent(valid, dpi)}%`);
-  const field = row.querySelector(".dpi-input");
-  if (document.activeElement !== field) field.value = dpi;
+export function setStage(root: HTMLElement, i: number, dpi: number): void {
+  draft().stages[i] = dpi;
+  const row = $(root, `.stage[data-stage="${i}"]`);
+  showDpi($<HTMLInputElement>(row, ".slider"), $<HTMLInputElement>(row, ".dpi-input"), dpi);
 }
 
 /** Snaps a typed value to one the sensor supports and says so if it had to change it. */
-export function commitTyped(root, i, raw) {
-  const valid = ui.snap.valid_dpis;
-  const typed = Math.round(Number(raw));
-  const msg = root.querySelector("#dpi-msg");
-  if (!Number.isFinite(typed) || raw === "") {
-    setStage(root, i, ui.draft.stages[i]);
-    root.querySelector(`.dpi-input[data-i="${i}"]`).value = ui.draft.stages[i];
+export function commitTyped(root: HTMLElement, i: number, raw: string): void {
+  const field = $<HTMLInputElement>(root, `.dpi-input[data-i="${i}"]`);
+  const result = snapTyped(raw);
+  if (!result) {
+    setStage(root, i, draft().stages[i]);
+    field.value = String(draft().stages[i]);
     return;
   }
-  const snapped = nearestValid(valid, typed);
-  setStage(root, i, snapped);
-  root.querySelector(`.dpi-input[data-i="${i}"]`).value = snapped;
-  msg.innerHTML =
-    snapped !== typed
-      ? `<div class="field-note">${icon("info", "icon-sm")}${typed} DPI is not available on this sensor (it has 200–2400 and 3000–4800, in steps of 100). Using ${snapped}.</div>`
-      : "";
+  setStage(root, i, result.snapped);
+  field.value = String(result.snapped);
+  $(root, "#dpi-msg").innerHTML = snapNote(result.typed, result.snapped, " (it has 200–2400 and 3000–4800, in steps of 100)");
 }
 
-export function setCount(root, n) {
-  ui.draft.count = n;
-  root.querySelectorAll(".segmented [data-count]").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.count) === n)));
-  root.querySelectorAll(".stage").forEach((row) => {
+export function setCount(root: HTMLElement, n: number): void {
+  draft().count = n;
+  for (const b of $all(root, ".segmented [data-count]")) b.setAttribute("aria-pressed", String(Number(b.dataset.count) === n));
+  for (const row of $all(root, ".stage[data-stage]")) {
     const i = Number(row.dataset.stage);
     const off = i >= n;
     row.classList.toggle("off", off);
-    row.querySelector(".stage-label small").textContent = off ? "Off" : `${LED_NAMES[i]} LED`;
-    row.querySelectorAll("input").forEach((el) => (el.disabled = off));
-  });
+    $(row, ".stage-label small").textContent = off ? "Off" : `${LED_NAMES[i]} LED`;
+    for (const el of $all<HTMLInputElement>(row, "input")) el.disabled = off;
+  }
 }

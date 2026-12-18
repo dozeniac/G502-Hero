@@ -1,0 +1,3 @@
+// Emits the shared tokens (sizes, brand, LEDs) as custom properties.
+@use "tokens";
+@include tokens.root-tokens;
