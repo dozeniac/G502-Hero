@@ -1,5 +1,6 @@
 # Builds the tray app installer and the CLI on Windows and publishes them as a GitHub release.
-# Runs on a pushed tag like v0.1.0, or by hand from the Actions tab for an existing tag.
+# Runs on a pushed tag like v0.1.0, or by hand from the Actions tab for an existing tag. Run by
+# hand without a tag, it only builds: the files are attached to the run and nothing is published.
 name: Release
 
 on:
@@ -8,8 +9,8 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Existing tag to (re)build, e.g. v0.1.0"
-        required: true
+        description: "Existing tag to (re)build and publish, e.g. v0.1.0. Leave empty to only build."
+        required: false
 
 permissions:
   contents: write
@@ -18,11 +19,11 @@ jobs:
   release:
     runs-on: windows-latest
     env:
-      TAG: ${{ inputs.tag || github.ref_name }}
+      TAG: ${{ inputs.tag || (github.event_name == 'push' && github.ref_name) || '' }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ env.TAG }}
+          ref: ${{ env.TAG || github.ref }}
 
       - uses: dtolnay/rust-toolchain@stable
 
@@ -55,20 +56,29 @@ jobs:
       - name: Build the command line tool
         run: cargo build --release --locked -p dm220
 
+      - name: Attach the files to this run
+        uses: actions/upload-artifact@v4
+        with:
+          name: g502-hero-windows
+          path: |
+            target/release/bundle/nsis/*-setup.exe
+            target/release/dm220.exe
+
       - name: Publish the release
+        if: env.TAG != ''
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           $installer = Get-ChildItem target/release/bundle/nsis/*-setup.exe | Select-Object -First 1
           $notes = @"
-          **DM220_*_x64-setup.exe**: tray app with profile hotkeys (installs per user, no admin needed).
+          **G502 HERO_*_x64-setup.exe**: tray app with profile hotkeys (installs per user, no admin needed).
           **dm220.exe**: command line tool.
 
-          Close Deltaco's own app before using either.
+          Close G HUB or Deltaco's own app before using either.
           "@
           gh release view $env:TAG *> $null
           if ($LASTEXITCODE -ne 0) {
-            gh release create $env:TAG --title "DM220 $env:TAG" --notes $notes
+            gh release create $env:TAG --title "G502 HERO $env:TAG" --notes $notes
           }
           gh release upload $env:TAG $installer.FullName target/release/dm220.exe --clobber
