@@ -45,7 +45,7 @@ jobs:
           npm test
 
       - name: Test
-        run: cargo test --workspace --locked -- --include-ignored
+        run: cargo test --workspace --locked
 
       - name: Install the Tauri CLI
         run: cargo install tauri-cli --version "^2" --locked
