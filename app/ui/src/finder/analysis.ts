@@ -130,6 +130,11 @@ export function dpiForGame(reference: number, degrees: number): number {
   return (reference * REFERENCE_DEGREES) / degrees;
 }
 
+/** True if the DPI the mouse has feels different from the wanted one. */
+export function isOff(dpi: number, wanted: number): boolean {
+  return Math.abs(dpi / wanted - 1) > NOTICEABLE;
+}
+
 export interface Stages {
   /** Slower, best and faster; two if the best is the lowest or highest the mouse has. */
   dpis: number[];
@@ -146,5 +151,5 @@ export function stagesAround(dpi: number, valid: readonly number[]): Stages {
   const slower = Math.min(nearest(valid, dpi * SLOWER), valid[at - 1] ?? best);
   const faster = Math.max(nearest(valid, dpi * FASTER), valid[at + 1] ?? best);
   const dpis = [...new Set([slower, best, faster])];
-  return { dpis, best: dpis.indexOf(best) + 1, off: Math.abs(best / dpi - 1) > NOTICEABLE };
+  return { dpis, best: dpis.indexOf(best) + 1, off: isOff(best, dpi) };
 }

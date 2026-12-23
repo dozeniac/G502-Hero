@@ -23,7 +23,7 @@ mod window;
 use dm220::profiles::Store;
 use settings::Settings;
 use state::AppState;
-use tauri::{Manager, WindowEvent};
+use tauri::{Manager, RunEvent, WindowEvent};
 use tauri_plugin_autostart::MacosLauncher;
 
 /// Passed by the Windows autostart entry: start in the tray without opening the window.
@@ -101,11 +101,15 @@ fn main() {
             {
                 api.prevent_close();
                 let _ = win.hide();
-                finder::end(win.app_handle());
-                let _ = finder::listen_for_turn(win.app_handle(), false);
+                finder::stop(win.app_handle());
                 hotkeys::set_paused(win.app_handle(), false);
             }
         })
-        .run(tauri::generate_context!())
-        .expect("DM220 app failed to start");
+        .build(tauri::generate_context!())
+        .expect("DM220 app failed to start")
+        .run(|app, event| {
+            if let RunEvent::Exit = event {
+                finder::quit(app);
+            }
+        });
 }

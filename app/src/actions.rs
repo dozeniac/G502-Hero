@@ -102,21 +102,26 @@ pub fn refresh_receiver(app: &AppHandle) -> bool {
     changed
 }
 
-/// After the DPI finder tried values on the mouse: back to the active profile. Without one there is
-/// nothing to go back to, because the mouse does not report the stages it had.
-pub fn undo_temporary_dpi(app: &AppHandle) -> Result<()> {
+/// Puts the active profile back on the mouse, on the stage it was on, and returns that stage.
+/// Without an active profile there is nothing to go back to, because the mouse does not report
+/// the stages it had.
+pub fn restore_active_profile(app: &AppHandle) -> Result<Option<usize>> {
     let state = app.state::<AppState>();
     let store = state.store.lock().unwrap().clone();
     let Some(profile) = store.active.as_deref().and_then(|name| store.profiles.get(name)) else {
-        return Ok(());
+        return Ok(None);
     };
-    let stage = {
-        let _device = state.device_lock.lock().unwrap();
-        let known = *state.current_stage.lock().unwrap();
-        Receiver::open()?.set_dpi_stages(&profile.stages, known.map_or(1, usize::from))?
-    };
-    crate::stage_events::note_own_switch(app, stage);
-    notify_changed(app);
+    let _device = state.device_lock.lock().unwrap();
+    let known = *state.current_stage.lock().unwrap();
+    Receiver::open()?.set_dpi_stages(&profile.stages, known.map_or(1, usize::from)).map(Some)
+}
+
+/// After the DPI finder tried values on the mouse.
+pub fn undo_temporary_dpi(app: &AppHandle) -> Result<()> {
+    if let Some(stage) = restore_active_profile(app)? {
+        crate::stage_events::note_own_switch(app, stage);
+        notify_changed(app);
+    }
     Ok(())
 }
 
