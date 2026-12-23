@@ -18,6 +18,8 @@ cargo tauri dev                      # run the tray app
 cargo tauri build                    # build the installer
 ```
 
+To build the installer on GitHub without publishing it, run the Release workflow by hand with no tag; the installer is attached to the run. Pushing a tag `v<version>` publishes a release. The version is in `app/tauri.conf.json` and `app/Cargo.toml`.
+
 Without the Tauri CLI, `npm run build` in `app\ui` and then `cargo build -p dm220-app --features tauri/custom-protocol` gives a working `dm220-app.exe`.
 
 From Linux, the core library and examples cross-compile with `rustup target add x86_64-pc-windows-gnu`, the `gcc-mingw-w64-x86-64` package and `cargo build --example g502 --target x86_64-pc-windows-gnu`.
@@ -50,6 +52,7 @@ The protocol, the app's features and the release steps are described in README.m
 
 ## Conventions
 
+- The app is called "G502 HERO" where the user sees it. The crate, the CLI and the `%APPDATA%\dm220` folder keep the original name, so changes still apply to the original project.
 - Keep the DM220 working and in its own modules. Improvements to shared parts may be sent back to the original project, so keep those commits free of G502 code.
 
 ## Gotchas

@@ -16,8 +16,8 @@ The popup when a profile is switched (bottom of the screen, also over games):
 
 ## Download
 
-Get `DM220_*_x64-setup.exe` (tray app) or `dm220.exe` (command line) from the
-[latest release](https://github.com/sysoutch/deltaco_mouse_software/releases/latest).
+Get `G502 HERO_*_x64-setup.exe` (tray app) or `dm220.exe` (command line) from the
+[latest release](https://github.com/dozeniac/G502-Hero/releases/latest).
 Close G HUB or Deltaco's own app first: they control the same mouse.
 
 The details below were written for the DM220. DOCS.md explains how the G502 HERO differs.
@@ -44,7 +44,7 @@ runs the UI build itself (`npm run build`: typecheck, then Vite into `app/ui/dis
 
 ```powershell
 cd app\ui; npm ci; cd ..  # once: UI packages
-cargo tauri build          # installer: target\release\bundle\nsis\DM220_*_x64-setup.exe
+cargo tauri build          # installer: target\release\bundle\nsis\G502 HERO_*_x64-setup.exe
 cargo tauri dev            # run from source with UI hot reload (Vite on port 1420)
 ```
 
