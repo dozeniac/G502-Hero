@@ -1,9 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "G502 HERO",
-  "mainBinaryName": "g502-hero",
-  "version": "0.5.0",
-  "identifier": "io.github.dozeniac.g502-hero",
+  "productName": "DM220",
+  "version": "0.2.2",
+  "identifier": "ch.sysout.dm220",
   "build": {
     "beforeDevCommand": {
       "script": "npm run dev",
@@ -22,7 +21,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "G502 HERO",
+        "title": "DM220",
         "url": "index.html",
         "width": 1040,
         "height": 700,
@@ -33,7 +32,7 @@
       },
       {
         "label": "popup",
-        "title": "G502 HERO popup",
+        "title": "DM220 popup",
         "url": "popup.html",
         "width": 420,
         "height": 112,

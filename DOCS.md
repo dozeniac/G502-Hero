@@ -1,8 +1,8 @@
-# G502 HERO mouse software
+# DM220 and G502 HERO mouse software
 
 ## Overview
 
-A Windows tray app and a command-line tool for DPI profiles and hotkeys. It is a fork of `sysoutch/deltaco_mouse_software`, written for the Deltaco DM220. The goal of the fork is to replace Logitech G HUB for the wired Logitech G502 HERO. Both mice work; if both are plugged in, the G502 is used.
+A Windows tray app and a command-line tool for DPI profiles and hotkeys. It replaces the makers' own software for the wireless Deltaco DM220 and the wired Logitech G502 HERO. If both are plugged in, the G502 is used.
 
 Stack: Rust (edition 2024), hidapi, Tauri 2 for the tray app, TypeScript and SCSS built with Vite for its UI. `DM220_CONFIG_DIR` moves the profiles and settings out of `%APPDATA%\dm220`.
 
@@ -65,7 +65,7 @@ To add a game, add its name and yaw (degrees per count at sensitivity 1) to `gam
 
 ### DM220 (`src/device.rs`, `src/protocol.rs`)
 
-The protocol, what differs from the G502 and the `tools/hidspy` logger are described in `docs/dm220.md`.
+The protocol and the `tools/hidspy` logger are described in `README.md`. Unlike the G502, the mouse stores the stages itself, so its DPI button also works without the app.
 
 ## How-tos
 
@@ -75,8 +75,8 @@ The images in `docs/screenshots` are the built UI (`npm run build`, then `npx vi
 
 ## Conventions
 
-- The app is called "G502 HERO" where the user sees it. The crate, the CLI and the `%APPDATA%\dm220` folder keep the original name, so changes still apply to the original project.
-- Keep the DM220 working and in its own modules. Improvements to shared parts may be sent back to the original project, so keep those commits free of G502 code.
+- The app, the crate, the CLI and the `%APPDATA%\dm220` folder are called DM220. Text about the connected mouse uses its name from `Model`.
+- Keep each mouse's code in its own modules.
 
 ## Gotchas
 
