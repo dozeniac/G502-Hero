@@ -1,0 +1,216 @@
+//! Talks to a wired Logitech G502 HERO over HID++ 2.0.
+//!
+//! Nothing here writes the mouse's profile memory: DPI and mode changes are temporary and gone
+//! once the mouse is unplugged.
+
+use crate::hidpp::{self, DpiRange, Params, Reply};
+use anyhow::{Context, Result, anyhow, bail};
+use hidapi::{HidApi, HidDevice};
+use std::time::{Duration, Instant};
+
+pub const VENDOR_ID: u16 = 0x046D;
+pub const PRODUCT_ID: u16 = 0xC08B;
+/// Windows splits the vendor interface into one collection per report size; usage 2 carries the
+/// 20-byte reports, which are enough for everything used here.
+const USAGE_PAGE: u16 = 0xFF00;
+const USAGE_LONG: u16 = 0x0002;
+const REPLY_TIMEOUT: Duration = Duration::from_millis(1000);
+
+const FEATURE_ROOT_INDEX: u8 = 0;
+pub const FEATURE_DPI: u16 = 0x2201;
+pub const FEATURE_PROFILES: u16 = 0x8100;
+/// The G502 HERO has one sensor.
+const SENSOR: u8 = 0;
+
+/// Who decides DPI and buttons.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mode {
+    /// The profile stored in the mouse.
+    Onboard,
+    /// Software on the PC.
+    Host,
+}
+
+impl Mode {
+    fn code(self) -> u8 {
+        match self {
+            Self::Onboard => 1,
+            Self::Host => 2,
+        }
+    }
+}
+
+/// Shape of the profile memory.
+#[derive(Debug, Clone)]
+pub struct MemoryInfo {
+    pub memory_model: u8,
+    pub profile_format: u8,
+    pub profile_count: u8,
+    pub button_count: u8,
+    pub sector_count: u8,
+    pub sector_size: u16,
+}
+
+/// The DPI part of a stored profile.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OnboardDpi {
+    /// 0-based stage the mouse starts on.
+    pub default_stage: u8,
+    /// 0-based stage used while the DPI shift button is held.
+    pub shift_stage: u8,
+    /// 0 = stage not used.
+    pub stages: [u16; 5],
+}
+
+pub struct G502 {
+    dev: HidDevice,
+    dpi_index: u8,
+    profiles_index: u8,
+}
+
+impl G502 {
+    pub fn open() -> Result<Self> {
+        let api = HidApi::new().context("HID init failed")?;
+        let info = api
+            .device_list()
+            .find(|d| {
+                d.vendor_id() == VENDOR_ID
+                    && d.product_id() == PRODUCT_ID
+                    && d.usage_page() == USAGE_PAGE
+                    && d.usage() == USAGE_LONG
+            })
+            .ok_or_else(|| anyhow!("G502 HERO (USB 046D:C08B) not found. Is it plugged in?"))?;
+        let dev = info.open_device(&api).context("Could not open the G502 HERO")?;
+        let mut mouse = Self { dev, dpi_index: 0, profiles_index: 0 };
+        mouse.dpi_index = mouse.feature_index(FEATURE_DPI)?;
+        mouse.profiles_index = mouse.feature_index(FEATURE_PROFILES)?;
+        Ok(mouse)
+    }
+
+    fn call(&self, feature_index: u8, function: u8, params: &[u8]) -> Result<Params> {
+        let request = hidpp::request(feature_index, function, params);
+        self.dev.write(&request).context("Sending to the mouse failed")?;
+        let end = Instant::now() + REPLY_TIMEOUT;
+        let mut buf = [0u8; hidpp::REPORT_LEN];
+        while let Some(left) = end.checked_duration_since(Instant::now()) {
+            let n = self.dev.read_timeout(&mut buf, left.as_millis() as i32).context("Reading from the mouse failed")?;
+            match hidpp::parse_reply(&request, &buf[..n]) {
+                Reply::Answer(params) => return Ok(params),
+                Reply::Error(code) => bail!("The mouse refused: {} (code {code})", hidpp::error_text(code)),
+                Reply::Unrelated => {}
+            }
+        }
+        bail!("No reply from the mouse")
+    }
+
+    fn feature_index(&self, feature: u16) -> Result<u8> {
+        let reply = self.call(FEATURE_ROOT_INDEX, 0, &feature.to_be_bytes())?;
+        match reply[0] {
+            0 => bail!("The mouse has no feature {feature:#06x}"),
+            index => Ok(index),
+        }
+    }
+
+    pub fn dpi_range(&self) -> Result<DpiRange> {
+        let reply = self.call(self.dpi_index, 1, &[SENSOR])?;
+        hidpp::parse_dpi_list(&reply[1..]).ok_or_else(|| anyhow!("The mouse sent an empty DPI list"))
+    }
+
+    pub fn dpi(&self) -> Result<u16> {
+        Ok(hidpp::be16(&self.call(self.dpi_index, 2, &[SENSOR])?[1..]))
+    }
+
+    /// Changes the DPI at once, until the stage changes or the mouse is unplugged.
+    pub fn set_dpi(&self, dpi: u16) -> Result<()> {
+        let [hi, lo] = dpi.to_be_bytes();
+        self.call(self.dpi_index, 3, &[SENSOR, hi, lo])?;
+        Ok(())
+    }
+
+    pub fn mode(&self) -> Result<Mode> {
+        match self.call(self.profiles_index, 2, &[])?[0] {
+            1 => Ok(Mode::Onboard),
+            2 => Ok(Mode::Host),
+            other => bail!("Unknown mode {other}"),
+        }
+    }
+
+    pub fn set_mode(&self, mode: Mode) -> Result<()> {
+        self.call(self.profiles_index, 1, &[mode.code()])?;
+        Ok(())
+    }
+
+    pub fn memory_info(&self) -> Result<MemoryInfo> {
+        let r = self.call(self.profiles_index, 0, &[])?;
+        Ok(MemoryInfo {
+            memory_model: r[0],
+            profile_format: r[1],
+            profile_count: r[3],
+            button_count: r[5],
+            sector_count: r[6],
+            sector_size: hidpp::be16(&r[7..]),
+        })
+    }
+
+    /// Memory sector of the profile in use (0x01xx = a factory profile in ROM).
+    pub fn current_profile_sector(&self) -> Result<u16> {
+        Ok(hidpp::be16(&self.call(self.profiles_index, 4, &[])?))
+    }
+
+    /// 0-based DPI stage of the stored profile.
+    pub fn current_stage(&self) -> Result<u8> {
+        Ok(self.call(self.profiles_index, 0xB, &[])?[0])
+    }
+
+    /// Reads a whole memory sector and checks its CRC.
+    pub fn read_sector(&self, sector: u16, size: u16) -> Result<Vec<u8>> {
+        let block = hidpp::PARAM_COUNT as u16;
+        if size < block {
+            bail!("Unexpected sector size {size}");
+        }
+        let mut data = vec![0u8; usize::from(size)];
+        for start in (0..size).step_by(hidpp::PARAM_COUNT) {
+            // Reading past the end is refused, so the last block overlaps the one before it.
+            let offset = start.min(size - block);
+            let [s1, s0] = sector.to_be_bytes();
+            let [o1, o0] = offset.to_be_bytes();
+            let bytes = self.call(self.profiles_index, 5, &[s1, s0, o1, o0])?;
+            data[usize::from(offset)..][..hidpp::PARAM_COUNT].copy_from_slice(&bytes);
+        }
+        let (body, stored) = data.split_at(data.len() - 2);
+        if hidpp::crc(body) != hidpp::be16(stored) {
+            bail!("Sector {sector:#06x} has a wrong checksum");
+        }
+        Ok(data)
+    }
+
+    /// The next report the mouse sends on its own, e.g. on a DPI button press.
+    pub fn next_event(&self, timeout: Duration) -> Result<Option<Vec<u8>>> {
+        let mut buf = [0u8; hidpp::REPORT_LEN];
+        let n = self.dev.read_timeout(&mut buf, timeout.as_millis() as i32).context("Reading from the mouse failed")?;
+        Ok((n > 0).then(|| buf[..n].to_vec()))
+    }
+}
+
+/// DPI settings at the start of a profile sector. Unlike HID++ messages, the values stored there
+/// are little-endian.
+pub fn parse_onboard_dpi(sector: &[u8]) -> OnboardDpi {
+    let stage = |i: usize| match u16::from_le_bytes([sector[3 + 2 * i], sector[4 + 2 * i]]) {
+        // Erased memory: stage not used.
+        0xFFFF => 0,
+        dpi => dpi,
+    };
+    OnboardDpi { default_stage: sector[1], shift_stage: sector[2], stages: std::array::from_fn(stage) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn onboard_dpi_is_little_endian() {
+        let sector = [1, 1, 0, 0x90, 0x01, 0x20, 0x03, 0x40, 0x06, 0, 0, 0xFF, 0xFF, 9];
+        let dpi = parse_onboard_dpi(&sector);
+        assert_eq!(dpi, OnboardDpi { default_stage: 1, shift_stage: 0, stages: [400, 800, 1600, 0, 0] });
+    }
+}
