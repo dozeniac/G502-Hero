@@ -1,4 +1,4 @@
-//! Follows the mouse's DPI buttons. The DM220 switches stage itself and reports it; on the
+//! Follows the mouse's DPI and profile buttons. The DM220 switches stage itself and reports it; on the
 //! G502 HERO the app does the switching. Each change updates the current stage and shows the
 //! stage popup.
 
@@ -31,6 +31,7 @@ pub fn start(app: &AppHandle) {
                     match next {
                         Some(StageEvent::Switched(stage)) => on_stage(&app, stage),
                         Some(StageEvent::Step(step)) => on_step(&app, step),
+                        Some(StageEvent::NextProfile) => on_profile_button(&app),
                         None => {}
                     }
                 }
@@ -61,6 +62,15 @@ fn on_step(app: &AppHandle, step: i8) {
     };
     if let Ok(stage) = written {
         show_stage(app, stage as u8);
+    }
+}
+
+fn on_profile_button(app: &AppHandle) {
+    if crate::aim::AIMING.load(std::sync::atomic::Ordering::SeqCst) || crate::finder::testing() {
+        return;
+    }
+    if app.state::<AppState>().settings.lock().unwrap().profile_button {
+        actions::spawn(actions::apply_next);
     }
 }
 

@@ -42,6 +42,11 @@ impl Model {
         }
     }
 
+    /// Has a button that the app can use to switch profiles (`StageEvent::NextProfile`).
+    pub fn has_profile_button(self) -> bool {
+        self == Self::G502Hero
+    }
+
     /// The DPI values the sensor supports, in words.
     pub fn dpi_text(self) -> &'static str {
         match self {
@@ -203,13 +208,15 @@ fn aim_table(stages: &[u32], home: usize, aim_dpi: u32) -> (Vec<u32>, usize) {
     (table, aim_stage)
 }
 
-/// What a DPI button did.
+/// What one of the mouse's DPI or profile buttons did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StageEvent {
     /// The mouse switched to this stage itself (1-based).
     Switched(u8),
     /// The user asked for a higher (+1) or lower (-1) stage; the app has to switch.
     Step(i8),
+    /// The user pressed the profile button.
+    NextProfile,
 }
 
 /// The stage a DPI-button step leads to: stops at the first and last stage.
@@ -217,7 +224,7 @@ pub fn step_stage(current: usize, step: i8, count: usize) -> usize {
     current.saturating_add_signed(isize::from(step)).clamp(1, count.max(1))
 }
 
-/// Listens for the mouse's DPI buttons.
+/// Listens for the mouse's DPI and profile buttons.
 pub enum MouseEvents {
     Dm220(StageEvents),
     G502Hero { mouse: G502, held: u16 },
@@ -240,7 +247,7 @@ impl MouseEvents {
                 Some(Event::Buttons(now)) => {
                     let pressed = now & !*held;
                     *held = now;
-                    g502_step(pressed)
+                    g502_press(pressed)
                 }
                 Some(Event::Stage(stage)) => Some(StageEvent::Switched(stage + 1)),
                 Some(Event::Profile(_)) | None => None,
@@ -249,11 +256,13 @@ impl MouseEvents {
     }
 }
 
-fn g502_step(pressed: u16) -> Option<StageEvent> {
+fn g502_press(pressed: u16) -> Option<StageEvent> {
     if pressed & g502::BUTTON_DPI_UP != 0 {
         Some(StageEvent::Step(1))
     } else if pressed & g502::BUTTON_DPI_DOWN != 0 {
         Some(StageEvent::Step(-1))
+    } else if pressed & g502::BUTTON_G9 != 0 {
+        Some(StageEvent::NextProfile)
     } else {
         None
     }
@@ -292,9 +301,11 @@ mod tests {
     }
 
     #[test]
-    fn only_dpi_buttons_step() {
-        assert_eq!(g502_step(0x80), Some(StageEvent::Step(1)));
-        assert_eq!(g502_step(0x40), Some(StageEvent::Step(-1)));
-        assert_eq!(g502_step(0x01 | 0x10), None);
+    fn g502_buttons_do_their_own_thing() {
+        assert_eq!(g502_press(0x80), Some(StageEvent::Step(1)));
+        assert_eq!(g502_press(0x40), Some(StageEvent::Step(-1)));
+        assert_eq!(g502_press(0x100), Some(StageEvent::NextProfile));
+        // Every other button, the wheel's tilt included.
+        assert_eq!(g502_press(0x63F), None);
     }
 }

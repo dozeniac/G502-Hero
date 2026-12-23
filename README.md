@@ -23,6 +23,8 @@ A small popup at the bottom of the screen shows when you switch profile or press
   which, and get a profile for work, for first-person games in general or for a certain game.
 - **Global hotkeys**: one per profile (`Ctrl+Alt+1`, `Ctrl+Alt+2`, ... by default) and one for the next profile
   (`Ctrl+Alt+0`). The new DPI takes effect at once.
+- **Next profile on the mouse**: G9, the rear button behind the scroll wheel, also switches to the next profile. You can
+  turn this off under General.
 - **Hold to aim**: a separate DPI while you hold the right mouse button or a side button. Let go and the mouse
   returns to the stage it was on. The click still reaches the game.
 - **Tray menu** for switching profiles, with an icon in the active profile's colour.
@@ -62,8 +64,8 @@ turn all the way around. After that, only the DPI changes and the game's setting
 
 ### What happens to the mouse's own settings
 
-The app never writes to the mouse's memory. While a profile is active, the app controls the DPI and the DPI buttons,
-and button assignments stored on the mouse, such as G HUB macros, are ignored. Quitting the app gives the mouse its
+The app never writes to the mouse's memory. While a profile is active, the app controls the DPI, the DPI buttons
+and G9, and button assignments stored on the mouse, such as G HUB macros, are ignored. Quitting the app gives the mouse its
 own settings back. If the app crashes, unplug the mouse and plug it in again, or restart the app.
 
 ## Command line
@@ -83,7 +85,7 @@ dm220 delete fps
 dm220 dpis                            # DPI values each mouse supports
 ```
 
-On the G502 HERO the tool only sets the DPI. The DPI buttons and hold to aim need the tray app running.
+On the G502 HERO the tool only sets the DPI. The DPI buttons, G9 and hold to aim need the tray app running.
 
 Profiles are in `%APPDATA%\dm220\profiles.toml` and can be edited by hand. The app's settings are next to them in
 `app.toml`. Set `DM220_CONFIG_DIR` to keep both somewhere else.

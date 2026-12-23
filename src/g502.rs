@@ -28,6 +28,9 @@ pub const DPI_STEP: u32 = 50;
 /// Bits of the two DPI buttons next to the left click in `Event::Buttons`.
 pub const BUTTON_DPI_UP: u16 = 0x80;
 pub const BUTTON_DPI_DOWN: u16 = 0x40;
+/// Bit of G9, the button behind the wheel. The wheel-mode button between them is mechanical and
+/// never reported.
+pub const BUTTON_G9: u16 = 0x100;
 /// The G502 HERO has one sensor.
 const SENSOR: u8 = 0;
 

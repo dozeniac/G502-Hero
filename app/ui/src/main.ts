@@ -293,6 +293,7 @@ content.addEventListener("click", (e) => {
   } else if (theme) void run(api.setTheme(theme.dataset.themeChoice as Theme));
   else if (toggleEl?.id === "autostart") void run(api.setAutostart(flipped(toggleEl)));
   else if (toggleEl?.id === "show-popup") void run(api.setShowPopup(flipped(toggleEl)));
+  else if (toggleEl?.id === "profile-button") void run(api.setProfileButton(flipped(toggleEl)));
   else if (action === "apply") void apply();
   else if (action === "save") void save();
   else if (action === "discard") {

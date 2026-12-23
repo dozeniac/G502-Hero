@@ -137,6 +137,15 @@ pub fn set_show_popup(app: AppHandle, state: State<AppState>, show: bool) -> Cmd
 }
 
 #[tauri::command]
+pub fn set_profile_button(app: AppHandle, state: State<AppState>, enabled: bool) -> CmdResult {
+    let mut settings = state.settings.lock().unwrap().clone();
+    settings.profile_button = enabled;
+    settings.save().map_err(err)?;
+    *state.settings.lock().unwrap() = settings;
+    ok(&app)
+}
+
+#[tauri::command]
 pub async fn refresh_receiver(app: AppHandle) -> CmdResult {
     let worker = app.clone();
     tauri::async_runtime::spawn_blocking(move || actions::refresh_receiver(&worker)).await.map_err(err)?;

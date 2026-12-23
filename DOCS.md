@@ -40,6 +40,7 @@ The mouse is USB `046D:C08B` and speaks Logitech's HID++ 2.0. `hidpp.rs` builds 
 - In onboard mode the mouse follows the profile in its own memory. In host mode the PC is in charge.
 - In onboard mode the mouse reports stage changes made with its DPI buttons. The button spy, feature `0x8110`, reports every press as a bit mask.
 - When a profile is applied, the app switches the mouse to host mode, turns the button spy on and sets the DPI itself. The two DPI buttons (bits `0x80` up, `0x40` down) then step through the profile's stages and stop at the ends.
+- G9 (bit `0x100`), the rear button behind the wheel, applies the next profile, like the next-profile hotkey. `profile_button` in `app.toml` turns this off. The wheel-mode button in front of it is mechanical and never reported. While aiming or in the DPI finder, G9 does nothing.
 - A G502 found in onboard mode while a profile is active gets the profile again. This covers replugging the mouse.
 - Quitting the app or deleting the active profile puts the mouse back in onboard mode. With no active profile the app leaves the mouse alone.
 - The CLI only sets the DPI, because nothing would handle the DPI buttons after it exits.

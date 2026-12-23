@@ -66,6 +66,7 @@ fn main() {
             commands::set_autostart,
             commands::set_theme,
             commands::set_show_popup,
+            commands::set_profile_button,
             commands::refresh_receiver,
             commands::open_profiles_file,
             commands::preview_popup,

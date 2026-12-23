@@ -88,6 +88,7 @@ pub struct MouseView {
     pub name: &'static str,
     pub wireless: bool,
     pub stage_leds: bool,
+    pub profile_button: bool,
     pub dpi_text: &'static str,
     pub stage_button_text: &'static str,
 }
@@ -147,6 +148,7 @@ impl Snapshot {
                 name: model.name(),
                 wireless: model.wireless(),
                 stage_leds: model.has_stage_leds(),
+                profile_button: model.has_profile_button(),
                 dpi_text: model.dpi_text(),
                 stage_button_text: model.stage_button_text(),
             },

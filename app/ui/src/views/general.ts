@@ -30,6 +30,13 @@ export function render(root: HTMLElement): void {
     ? `<div class="fact"><div class="fact-label">Battery</div><div class="fact-value">${battery}</div></div>
        <div class="fact"><div class="fact-label">Firmware</div><div class="fact-value">${escapeHtml(r.firmware ?? "–")}</div></div>`
     : "";
+  const profileButton = s.mouse.profile_button
+    ? `<div class="row">
+          <div class="row-text"><div class="row-title">Next profile with the mouse</div>
+            <div class="row-desc">G9, the rear button behind the scroll wheel, switches to the next profile. Works once a profile is on the mouse.</div></div>
+          ${toggle("profile-button", s.settings.profile_button, "Next profile with G9, the button behind the scroll wheel")}
+        </div>`
+    : "";
   root.innerHTML = `
     <div class="view">
       <h1 class="view-title">General</h1>
@@ -40,6 +47,7 @@ export function render(root: HTMLElement): void {
             <div class="row-desc">Steps through all profiles in order, then starts over.</div></div>
           <div>${recorder.fieldHtml("next-hotkey", s.next_hotkey, s.next_hotkey_error)}</div>
         </div>
+        ${profileButton}
         <div class="row">
           <div class="row-text"><div class="row-title">Show popup when switching</div>
             <div class="row-desc">A short card at the bottom of the screen when you switch profile or press the DPI button.</div></div>

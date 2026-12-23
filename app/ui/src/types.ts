@@ -33,6 +33,8 @@ export interface MouseView {
   wireless: boolean;
   /** Shows each stage in its own LED colour. */
   stage_leds: boolean;
+  /** Has a button that can switch profiles. */
+  profile_button: boolean;
   /** The DPI values it supports, in words. */
   dpi_text: string;
   /** What the mouse's DPI buttons do with a profile's stages. */
@@ -42,6 +44,8 @@ export interface MouseView {
 export interface Settings {
   theme: Theme;
   show_popup: boolean;
+  /** The mouse's profile button switches to the next profile. */
+  profile_button: boolean;
 }
 
 export interface Snapshot {

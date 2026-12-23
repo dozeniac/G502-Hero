@@ -11,9 +11,10 @@ use std::time::{Duration, Instant};
 const TEST_DPIS: [u16; 2] = [400, 3200];
 const TEST_HOLD: Duration = Duration::from_millis(1500);
 /// Buttons the guided test asks for.
-const BUTTONS: [&str; 5] = [
+const BUTTONS: [&str; 6] = [
     "the front DPI button (left edge, next to the left click, nearer the cable)",
     "the back DPI button (right behind the front one)",
+    "G9 (on top, behind the wheel and the wheel-mode button)",
     "the sniper button (thumb side, furthest forward)",
     "the front side button (thumb, Forward in a browser)",
     "the back side button (thumb, Back in a browser)",
