@@ -231,14 +231,23 @@ impl G502 {
     /// unknown report; an error means the mouse went away. Events that arrive while a call
     /// waits for its reply are lost.
     pub fn next_event(&self, timeout: Duration) -> Result<Option<Event>> {
+        Ok(self.parse_event(&self.next_report(timeout)?))
+    }
+
+    /// The next raw report, whatever it means; empty on timeout.
+    pub fn next_report(&self, timeout: Duration) -> Result<Vec<u8>> {
         let mut buf = [0u8; hidpp::REPORT_LEN];
         let n = self.dev.read_timeout(&mut buf, timeout.as_millis() as i32).context("Reading from the mouse failed")?;
-        Ok(hidpp::parse_event(&buf[..n]).and_then(|(feature, event, params)| match event {
+        Ok(buf[..n].to_vec())
+    }
+
+    pub fn parse_event(&self, report: &[u8]) -> Option<Event> {
+        hidpp::parse_event(report).and_then(|(feature, event, params)| match event {
             0 if feature == self.spy_index => Some(Event::Buttons(hidpp::be16(&params))),
             0 if feature == self.profiles_index => Some(Event::Profile(hidpp::be16(&params))),
             1 if feature == self.profiles_index => Some(Event::Stage(params[0])),
             _ => None,
-        }))
+        })
     }
 }
 

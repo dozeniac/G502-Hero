@@ -15,6 +15,7 @@ cargo test --workspace -- --include-ignored   # also the raw input test, which m
 cargo run --example g502             # read the G502's settings, change nothing
 cargo run --example g502 test        # change the DPI for a moment and put it back
 cargo run --example g502 buttons     # guided: press buttons, see what the mouse reports
+cargo run --example g502 watch       # print everything the mouse reports, also while the app runs
 cd app\ui; npm ci; cd ..             # once, before building the tray app
 cargo tauri dev                      # run the tray app
 cargo tauri build                    # build the installer

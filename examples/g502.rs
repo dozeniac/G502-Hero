@@ -3,6 +3,7 @@
 //! cargo run --example g502            read settings, change nothing
 //! cargo run --example g502 test       change the DPI for a moment and put it back
 //! cargo run --example g502 buttons    asks you to press buttons and prints what the mouse reports
+//! cargo run --example g502 watch      prints everything the mouse reports for two minutes; the app may run
 use anyhow::{Result, bail};
 use dm220::g502::{G502, Mode, PRODUCT_ID, VENDOR_ID, parse_onboard_dpi};
 use std::thread::sleep;
@@ -23,12 +24,15 @@ const PRESS_TIMEOUT: Duration = Duration::from_secs(20);
 /// Keeps listening after the first report, to catch the release too.
 const PRESS_TAIL: Duration = Duration::from_millis(1200);
 
+const WATCH_TIME: Duration = Duration::from_secs(120);
+
 fn main() -> Result<()> {
     match std::env::args().nth(1).as_deref() {
         None => info(),
         Some("test") => test(),
         Some("buttons") => buttons(),
-        Some(other) => bail!("Unknown command '{other}'. Use test, buttons or nothing."),
+        Some("watch") => watch(),
+        Some(other) => bail!("Unknown command '{other}'. Use test, buttons, watch or nothing."),
     }
 }
 
@@ -94,6 +98,29 @@ fn outcome(result: &Result<()>) -> String {
         Ok(()) => "DPI changes work".into(),
         Err(e) => format!("failed, {e:#}"),
     }
+}
+
+/// Prints raw reports without changing the mode, so it shows what the running app gets.
+fn watch() -> Result<()> {
+    let mouse = G502::open()?;
+    let mode = mouse.mode()?;
+    println!("{mode:?} mode, {} DPI. Listening for {} seconds.", mouse.dpi()?, WATCH_TIME.as_secs());
+    // In host mode the app has turned the spy on already.
+    if mode == Mode::Onboard {
+        mouse.set_button_spy(true)?;
+    }
+    let end = Instant::now() + WATCH_TIME;
+    while let Some(left) = end.checked_duration_since(Instant::now()) {
+        let report = mouse.next_report(left)?;
+        if !report.is_empty() {
+            println!("  {report:02x?} {:x?}", mouse.parse_event(&report));
+        }
+    }
+    if mode == Mode::Onboard {
+        mouse.set_button_spy(false)?;
+    }
+    println!("Done.");
+    Ok(())
 }
 
 /// Asks for each button in both modes, and shows what arrives.
