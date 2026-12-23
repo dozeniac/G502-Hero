@@ -2,6 +2,7 @@
 //! (`%APPDATA%\dm220\profiles.toml` on Windows). Shared by the CLI and the desktop app, so a
 //! profile saved in one shows up in the other.
 
+use crate::mouse::Model;
 use crate::protocol;
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
@@ -92,16 +93,20 @@ impl Profile {
         Self { stages, hotkey: None, color: None, aim: None }
     }
 
-    /// Checks every stage before anything is saved or sent, so a typo never half-writes the mouse.
+    /// Every DPI in the profile: the stages, then the aim DPI.
+    pub fn dpis(&self) -> impl Iterator<Item = u32> {
+        self.stages.iter().copied().chain(self.aim.map(|a| a.dpi))
+    }
+
+    /// Checks the profile before it is saved. A DPI is fine if any supported mouse has it;
+    /// `Model::check` checks for the mouse that is plugged in.
     pub fn validate(&self) -> Result<()> {
         if self.stages.is_empty() || self.stages.len() > protocol::STAGE_COUNT {
             bail!("A profile needs 1 to {} stages.", protocol::STAGE_COUNT);
         }
-        for &dpi in &self.stages {
-            protocol::dpi_to_code(dpi).map_err(anyhow::Error::msg)?;
-        }
-        if let Some(aim) = self.aim {
-            protocol::dpi_to_code(aim.dpi).map_err(|e| anyhow::anyhow!("Aim DPI: {e}"))?;
+        if let Some(dpi) = self.dpis().find(|dpi| !Model::ALL.iter().any(|m| m.supports_dpi(*dpi))) {
+            let ranges: Vec<String> = Model::ALL.iter().map(|m| format!("{}: {}", m.name(), m.dpi_text())).collect();
+            bail!("{dpi} DPI is not possible. {}.", ranges.join(". "));
         }
         Ok(())
     }
@@ -342,7 +347,7 @@ mod tests {
         assert_eq!(s.active.as_deref(), Some("fast"));
         assert!(!s.profiles.contains_key("factory"));
         assert!(s.upsert(None, "fast", Profile::new(vec![400])).is_err());
-        assert!(s.upsert(None, "bad", Profile::new(vec![2500])).is_err());
+        assert!(s.upsert(None, "bad", Profile::new(vec![2525])).is_err());
     }
 
     #[test]
@@ -378,7 +383,7 @@ mod tests {
         // Old files without a button mean the right button.
         let old: Profile = toml::from_str("stages = [800]\n[aim]\ndpi = 400\n").unwrap();
         assert_eq!(old.aim, Some(Aim { dpi: 400, button: AimButton::Right }));
-        p.aim = Some(Aim { dpi: 2600, button: AimButton::Right });
+        p.aim = Some(Aim { dpi: 2625, button: AimButton::Right });
         assert!(p.validate().is_err());
     }
 }

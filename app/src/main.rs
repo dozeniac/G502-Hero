@@ -1,4 +1,4 @@
-//! DM220 desktop app: tray icon, global profile hotkeys, a profile editor window and an
+//! Desktop app for the G502 HERO and the DM220: tray icon, global profile hotkeys, a profile editor window and an
 //! on-screen popup when the profile switches.
 
 // No console window in release builds.
@@ -66,6 +66,7 @@ fn main() {
             commands::set_autostart,
             commands::set_theme,
             commands::set_show_popup,
+            commands::set_profile_button,
             commands::refresh_receiver,
             commands::open_profiles_file,
             commands::preview_popup,
@@ -87,7 +88,7 @@ fn main() {
             if !std::env::args().any(|a| a == MINIMIZED_ARG) {
                 window::show_main(handle);
             }
-            // The window page may have asked for state before the receiver was read above.
+            // The window page may have asked for state before the mouse was read above.
             actions::notify_changed(handle);
             background::start(handle);
             stage_events::start(handle);
@@ -106,10 +107,12 @@ fn main() {
             }
         })
         .build(tauri::generate_context!())
-        .expect("DM220 app failed to start")
+        .expect("The app failed to start")
         .run(|app, event| {
             if let RunEvent::Exit = event {
                 finder::quit(app);
+                // Without the app nobody handles the DPI buttons, so the mouse's own profile does.
+                let _ = actions::release_mouse(app);
             }
         });
 }

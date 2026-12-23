@@ -5,8 +5,8 @@ use crate::popup::{self, Popup};
 use crate::state::{AppState, ReceiverInfo, Snapshot, profile_color};
 use crate::{hotkeys, tray};
 use anyhow::{Result, anyhow};
-use dm220::device::Receiver;
-use dm220::profiles::Store;
+use dm220::mouse::{Model, Mouse, MouseStatus};
+use dm220::profiles::{Profile, Store};
 use std::sync::OnceLock;
 use std::sync::mpsc::{Sender, channel};
 use tauri::{AppHandle, Emitter, Manager};
@@ -46,10 +46,12 @@ pub fn apply_profile(app: &AppHandle, name: &str) -> Result<()> {
     let result = {
         let _device = state.device_lock.lock().unwrap();
         let known = *state.current_stage.lock().unwrap();
-        Receiver::open().and_then(|mut r| {
-            // Stay on the stage the mouse is on: the one we tracked, else what the receiver saw.
-            let stage = known.map(usize::from).or_else(|| r.status().ok().and_then(|s| s.stage).map(usize::from));
-            r.set_dpi_stages(&profile.stages, stage.unwrap_or(1))
+        Mouse::open().and_then(|mut m| {
+            m.model().check(&profile)?;
+            // Stay on the stage the mouse is on: the one we tracked, else what the mouse reports.
+            let stage = known.map(usize::from).or_else(|| m.status().ok().and_then(|s| s.stage).map(usize::from));
+            m.take_over()?;
+            m.set_dpi_stages(&profile.stages, stage.unwrap_or(1))
         })
     };
     match result {
@@ -67,10 +69,12 @@ pub fn apply_profile(app: &AppHandle, name: &str) -> Result<()> {
             Ok(())
         }
         Err(e) => {
-            let reason = format!("{e:#}");
-            set_receiver(app, |r| *r = ReceiverInfo { error: Some(reason), ..ReceiverInfo::default() });
+            // Finds out whether the mouse is gone or refused the profile.
+            refresh_receiver(app);
             notify_changed(app);
-            popup::show(app, Popup::error("Could not switch profile", "Is the DM220 receiver plugged in?"));
+            let connected = state.receiver.lock().unwrap().connected;
+            let detail = if connected { format!("{e:#}") } else { "Is the mouse plugged in?".into() };
+            popup::show(app, Popup::error("Could not switch profile", &detail));
             Err(e)
         }
     }
@@ -86,13 +90,15 @@ fn set_receiver(app: &AppHandle, change: impl FnOnce(&mut ReceiverInfo)) {
     change(&mut app.state::<AppState>().receiver.lock().unwrap());
 }
 
-/// Reads battery and firmware. Returns true if anything the user sees changed.
+/// Looks for the mouse and reads battery and firmware. A G502 HERO that was plugged in again (or
+/// lost its settings some other way) gets the active profile back. Returns true if anything the
+/// user sees changed.
 pub fn refresh_receiver(app: &AppHandle) -> bool {
     let state = app.state::<AppState>();
     let info = {
         let _device = state.device_lock.lock().unwrap();
-        match Receiver::open().and_then(|mut r| r.status()) {
-            Ok(s) => ReceiverInfo { connected: true, battery: Some(s.battery_percent), firmware: Some(s.firmware), error: None },
+        match Mouse::open().and_then(|mut m| read_mouse(&state, &mut m)) {
+            Ok(s) => ReceiverInfo { connected: true, battery: s.battery_percent, firmware: s.firmware, error: None },
             Err(e) => ReceiverInfo { error: Some(format!("{e:#}")), ..ReceiverInfo::default() },
         }
     };
@@ -102,27 +108,47 @@ pub fn refresh_receiver(app: &AppHandle) -> bool {
     changed
 }
 
-/// Puts the active profile back on the mouse, on the stage it was on, and returns that stage.
-/// Without an active profile there is nothing to go back to, because the mouse does not report
-/// the stages it had.
-pub fn restore_active_profile(app: &AppHandle) -> Result<Option<usize>> {
-    let state = app.state::<AppState>();
-    let store = state.store.lock().unwrap().clone();
-    let Some(profile) = store.active.as_deref().and_then(|name| store.profiles.get(name)) else {
-        return Ok(None);
-    };
-    let _device = state.device_lock.lock().unwrap();
-    let known = *state.current_stage.lock().unwrap();
-    Receiver::open()?.set_dpi_stages(&profile.stages, known.map_or(1, usize::from)).map(Some)
+fn read_mouse(state: &AppState, mouse: &mut Mouse) -> Result<MouseStatus> {
+    *state.model.lock().unwrap() = mouse.model();
+    if mouse.needs_take_over()? {
+        restore_profile(state, mouse)?;
+    }
+    mouse.status()
 }
 
-/// After the DPI finder tried values on the mouse.
-pub fn undo_temporary_dpi(app: &AppHandle) -> Result<()> {
-    if let Some(stage) = restore_active_profile(app)? {
-        crate::stage_events::note_own_switch(app, stage);
-        notify_changed(app);
-    }
+/// Puts the active profile, if there is one, back on a mouse that forgot it.
+fn restore_profile(state: &AppState, mouse: &mut Mouse) -> Result<()> {
+    let Some(profile) = active_profile(state).filter(|p| mouse.model().check(p).is_ok()) else {
+        return Ok(());
+    };
+    let known = *state.current_stage.lock().unwrap();
+    mouse.take_over()?;
+    let stage = mouse.set_dpi_stages(&profile.stages, known.map_or(1, usize::from))?;
+    *state.current_stage.lock().unwrap() = Some(stage as u8);
     Ok(())
+}
+
+pub fn active_profile(state: &AppState) -> Option<Profile> {
+    let store = state.store.lock().unwrap();
+    store.active.as_deref().and_then(|n| store.profiles.get(n)).cloned()
+}
+
+/// Gives the mouse back to its own memory: on quit, or when the profile on it was deleted.
+pub fn release_mouse(app: &AppHandle) -> Result<()> {
+    let state = app.state::<AppState>();
+    let _device = state.device_lock.lock().unwrap();
+    Mouse::open()?.release()
+}
+
+/// After the DPI finder tried values on the mouse: back to the active profile, or to the mouse's
+/// own memory if there is none.
+pub fn undo_temporary_dpi(app: &AppHandle) -> Result<()> {
+    let state = app.state::<AppState>();
+    if active_profile(&state).is_none() {
+        return release_mouse(app);
+    }
+    let _device = state.device_lock.lock().unwrap();
+    restore_profile(&state, &mut Mouse::open()?)
 }
 
 /// Re-reads profiles.toml after an outside edit (CLI, text editor).
@@ -133,10 +159,27 @@ pub fn reload_store(app: &AppHandle) -> Result<()> {
         save_store(app, &store)?;
     }
     let state = app.state::<AppState>();
+    let before = active_profile(&state);
     *state.store.lock().unwrap() = store;
     *state.store_mtime.lock().unwrap() = profiles_mtime();
     hotkeys::register_all(app);
     notify_changed(app);
+    let after = active_profile(&state);
+    if after.is_some() && after != before {
+        spawn(sync_stage);
+    }
+    Ok(())
+}
+
+/// After an outside edit of the active profile: a G502 HERO only knows one DPI at a time, so set
+/// the one for the stage it is on. The DM220 got its stages from whoever made the edit.
+fn sync_stage(app: &AppHandle) -> Result<()> {
+    let state = app.state::<AppState>();
+    let _device = state.device_lock.lock().unwrap();
+    let mut mouse = Mouse::open()?;
+    if mouse.model() == Model::G502Hero {
+        restore_profile(&state, &mut mouse)?;
+    }
     Ok(())
 }
 

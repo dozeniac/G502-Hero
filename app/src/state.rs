@@ -2,6 +2,7 @@
 
 use crate::palette;
 use crate::settings::Settings;
+use dm220::mouse::Model;
 use dm220::profiles::{Aim, Store};
 use dm220::protocol;
 use serde::Serialize;
@@ -32,6 +33,8 @@ pub struct AppState {
     pub store: Mutex<Store>,
     pub settings: Mutex<Settings>,
     pub receiver: Mutex<ReceiverInfo>,
+    /// The mouse that is plugged in, or was last; decides which DPI values the editor offers.
+    pub model: Mutex<Model>,
     /// One HID conversation at a time: the poller and a hotkey must not interleave packets.
     pub device_lock: Mutex<()>,
     /// Shortcut id -> action, rebuilt whenever profiles change.
@@ -56,6 +59,7 @@ impl AppState {
             store: Mutex::new(store),
             settings: Mutex::new(settings),
             receiver: Mutex::new(ReceiverInfo::default()),
+            model: Mutex::new(Model::G502Hero),
             device_lock: Mutex::new(()),
             hotkeys: Mutex::new(HashMap::new()),
             hotkey_errors: Mutex::new(BTreeMap::new()),
@@ -78,6 +82,17 @@ pub struct ProfileView {
     pub aim: Option<Aim>,
 }
 
+/// What the settings window needs to know about the mouse model.
+#[derive(Serialize, Clone)]
+pub struct MouseView {
+    pub name: &'static str,
+    pub wireless: bool,
+    pub stage_leds: bool,
+    pub profile_button: bool,
+    pub dpi_text: &'static str,
+    pub stage_button_text: &'static str,
+}
+
 #[derive(Serialize, Clone)]
 pub struct Snapshot {
     pub profiles: Vec<ProfileView>,
@@ -87,6 +102,7 @@ pub struct Snapshot {
     pub next_hotkey: Option<String>,
     pub next_hotkey_error: Option<String>,
     pub receiver: ReceiverInfo,
+    pub mouse: MouseView,
     pub settings: Settings,
     pub autostart: bool,
     pub valid_dpis: Vec<u32>,
@@ -105,6 +121,7 @@ impl Snapshot {
     pub fn build(state: &AppState, autostart: bool) -> Self {
         let store = state.store.lock().unwrap().clone();
         let errors = state.hotkey_errors.lock().unwrap().clone();
+        let model = *state.model.lock().unwrap();
         let profiles = store
             .names_sorted()
             .into_iter()
@@ -127,9 +144,17 @@ impl Snapshot {
             next_hotkey: store.next_hotkey.clone().filter(|k| !k.is_empty()),
             next_hotkey_error: errors.get(NEXT_HOTKEY_OWNER).cloned(),
             receiver: state.receiver.lock().unwrap().clone(),
+            mouse: MouseView {
+                name: model.name(),
+                wireless: model.wireless(),
+                stage_leds: model.has_stage_leds(),
+                profile_button: model.has_profile_button(),
+                dpi_text: model.dpi_text(),
+                stage_button_text: model.stage_button_text(),
+            },
             settings: state.settings.lock().unwrap().clone(),
             autostart,
-            valid_dpis: protocol::all_valid_dpis().collect(),
+            valid_dpis: model.valid_dpis(),
             max_stages: protocol::STAGE_COUNT,
             profiles_path: Store::path().map(|p| p.display().to_string()).unwrap_or_default(),
         }

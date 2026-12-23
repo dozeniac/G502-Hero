@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { bestTwo, dpiForGame, GAME_SPEEDS, isOff, rounds, stagesAround, summarize, type Summary, type Trial } from "./analysis.ts";
 
+const G502 = Array.from({ length: 511 }, (_, i) => 100 + 50 * i);
 /** The DM220's: 200-2400 and 3000-4800, in steps of 100. */
 const DM220 = Array.from({ length: 47 }, (_, i) => 200 + 100 * i).filter((dpi) => dpi <= 2400 || dpi >= 3000);
 const hit = (over: Partial<Trial> = {}): Trial => ({ bits: 4, ms: 1000, misses: 0, hit: true, ...over });
@@ -44,6 +45,7 @@ test("stages surround the best speed", () => {
   assert.deepEqual(stagesAround(200, DM220), { dpis: [200, 300], best: 1, off: false });
   // Around the gap in the sensor's values.
   assert.deepEqual(stagesAround(2300, DM220), { dpis: [1700, 2300, 3000], best: 2, off: false });
+  assert.deepEqual(stagesAround(100, G502), { dpis: [100, 150], best: 1, off: false });
 });
 
 test("a speed the mouse cannot do is flagged", () => {

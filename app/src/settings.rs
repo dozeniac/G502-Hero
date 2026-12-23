@@ -22,6 +22,9 @@ pub struct Settings {
     /// Show the on-screen popup when a profile is switched.
     #[serde(default = "yes")]
     pub show_popup: bool,
+    /// The mouse's profile button switches to the next profile.
+    #[serde(default = "yes")]
+    pub profile_button: bool,
 }
 
 fn yes() -> bool {
@@ -30,7 +33,7 @@ fn yes() -> bool {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { theme: Theme::System, show_popup: true }
+        Self { theme: Theme::System, show_popup: true, profile_button: true }
     }
 }
 
@@ -54,5 +57,16 @@ impl Settings {
             std::fs::create_dir_all(dir)?;
         }
         std::fs::write(&path, toml::to_string_pretty(self)?).with_context(|| format!("Writing {}", path.display()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn older_settings_files_get_the_profile_button() {
+        let settings: Settings = toml::from_str("theme = \"dark\"\nshow_popup = false").unwrap();
+        assert!(settings.profile_button && !settings.show_popup);
     }
 }

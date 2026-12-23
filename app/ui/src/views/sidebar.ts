@@ -10,10 +10,10 @@ function receiverHtml(r: ReceiverInfo): string {
     return `
       <span class="status-dot off"></span>
       <div class="receiver-text">
-        <div class="receiver-title">Receiver not found</div>
-        <div class="receiver-sub" title="${escapeHtml(r.error ?? "")}">Plug in the USB dongle</div>
+        <div class="receiver-title">Mouse not found</div>
+        <div class="receiver-sub" title="${escapeHtml(r.error ?? "")}">Plug in the mouse or its receiver</div>
       </div>
-      <button class="btn btn-ghost icon-btn" data-action="refresh" title="Look for the receiver again">${icon("refresh", "icon-sm")}</button>`;
+      <button class="btn btn-ghost icon-btn" data-action="refresh" title="Look for the mouse again">${icon("refresh", "icon-sm")}</button>`;
   }
   const battery =
     r.battery == null ? "" : `<span class="battery" title="Mouse battery">${batteryIcon(r.battery)}${r.battery}%</span>`;
@@ -21,7 +21,7 @@ function receiverHtml(r: ReceiverInfo): string {
     <span class="status-dot"></span>
     <div class="receiver-text">
       <div class="receiver-title">Connected</div>
-      <div class="receiver-sub">Deltaco DM220</div>
+      <div class="receiver-sub">${escapeHtml(ui.snap.mouse.name)}</div>
     </div>
     ${battery}`;
 }
@@ -53,7 +53,7 @@ export function render(root: HTMLElement): void {
       ? snap.profiles.map(itemHtml).join("") + newItem
       : `<div class="list-empty">No profiles yet.</div>`;
   root.innerHTML = `
-    <div class="brand">${LOGO}<div><div class="brand-name">DM220</div><div class="brand-sub">Sensitivity profiles</div></div></div>
+    <div class="brand">${LOGO}<div><div class="brand-name">G502 HERO</div><div class="brand-sub">DPI profiles</div></div></div>
     <div class="receiver">${receiverHtml(snap.receiver)}</div>
     <div class="list-head"><span>Profiles</span>
       <button class="btn btn-ghost icon-btn" data-action="new" title="New profile">${icon("plus")}</button></div>

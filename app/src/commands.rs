@@ -65,12 +65,17 @@ pub fn save_profile(
 
 #[tauri::command]
 pub fn delete_profile(app: AppHandle, state: State<AppState>, name: String) -> CmdResult {
+    let was_active;
     {
         let mut store = state.store.lock().unwrap();
+        was_active = store.active.as_deref() == Some(name.as_str());
         store.remove(&name).map_err(err)?;
         actions::save_store(&app, &store).map_err(err)?;
     }
     hotkeys::register_all(&app);
+    if was_active {
+        actions::spawn(actions::release_mouse);
+    }
     ok(&app)
 }
 
@@ -126,6 +131,15 @@ pub fn set_theme(app: AppHandle, state: State<AppState>, theme: Theme) -> CmdRes
 pub fn set_show_popup(app: AppHandle, state: State<AppState>, show: bool) -> CmdResult {
     let mut settings = state.settings.lock().unwrap().clone();
     settings.show_popup = show;
+    settings.save().map_err(err)?;
+    *state.settings.lock().unwrap() = settings;
+    ok(&app)
+}
+
+#[tauri::command]
+pub fn set_profile_button(app: AppHandle, state: State<AppState>, enabled: bool) -> CmdResult {
+    let mut settings = state.settings.lock().unwrap().clone();
+    settings.profile_button = enabled;
     settings.save().map_err(err)?;
     *state.settings.lock().unwrap() = settings;
     ok(&app)

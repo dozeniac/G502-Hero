@@ -1,4 +1,4 @@
-// General settings: next-profile hotkey, popup, autostart, theme, receiver details, files.
+// General settings: next-profile hotkey, popup, autostart, theme, mouse details, files.
 import { icon, batteryIcon } from "../icons";
 import { escapeHtml } from "../hotkey";
 import * as recorder from "../recorder";
@@ -26,6 +26,17 @@ export function render(root: HTMLElement): void {
     ? `<span class="pill pill-success"><span class="dot"></span>Connected</span>`
     : `<span class="pill pill-danger"><span class="dot"></span>Not found</span>`;
   const battery = r.battery != null ? `<span class="battery">${batteryIcon(r.battery)}</span> ${r.battery}%` : "–";
+  const wirelessFacts = s.mouse.wireless
+    ? `<div class="fact"><div class="fact-label">Battery</div><div class="fact-value">${battery}</div></div>
+       <div class="fact"><div class="fact-label">Firmware</div><div class="fact-value">${escapeHtml(r.firmware ?? "–")}</div></div>`
+    : "";
+  const profileButton = s.mouse.profile_button
+    ? `<div class="row">
+          <div class="row-text"><div class="row-title">Next profile with the mouse</div>
+            <div class="row-desc">G9, the rear button behind the scroll wheel, switches to the next profile. Works once a profile is on the mouse.</div></div>
+          ${toggle("profile-button", s.settings.profile_button, "Next profile with G9, the button behind the scroll wheel")}
+        </div>`
+    : "";
   root.innerHTML = `
     <div class="view">
       <h1 class="view-title">General</h1>
@@ -36,6 +47,7 @@ export function render(root: HTMLElement): void {
             <div class="row-desc">Steps through all profiles in order, then starts over.</div></div>
           <div>${recorder.fieldHtml("next-hotkey", s.next_hotkey, s.next_hotkey_error)}</div>
         </div>
+        ${profileButton}
         <div class="row">
           <div class="row-text"><div class="row-title">Show popup when switching</div>
             <div class="row-desc">A short card at the bottom of the screen when you switch profile or press the DPI button.</div></div>
@@ -65,13 +77,12 @@ export function render(root: HTMLElement): void {
       </section>
       <section class="card">
         <div class="card-head">
-          <div><h2>Receiver</h2><p class="hint">Battery is read every 30 seconds.</p></div>
+          <div><h2>Mouse</h2><p class="hint">${escapeHtml(s.mouse.name)}${s.mouse.wireless ? ". Battery is read every 30 seconds." : ""}</p></div>
           <button class="btn btn-outline" data-action="refresh">${icon("refresh", "icon-sm")}Refresh</button>
         </div>
         <div class="facts">
           <div class="fact"><div class="fact-label">Status</div><div class="fact-value">${status}</div></div>
-          <div class="fact"><div class="fact-label">Battery</div><div class="fact-value">${battery}</div></div>
-          <div class="fact"><div class="fact-label">Firmware</div><div class="fact-value">${escapeHtml(r.firmware ?? "–")}</div></div>
+          ${wirelessFacts}
         </div>
       </section>
     </div>`;

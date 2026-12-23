@@ -2,6 +2,7 @@
 import "../styles/app.scss";
 import { api } from "./api";
 import { $, $maybe, byId, closest } from "./dom";
+import { sliderStops } from "./dpi";
 import { icon } from "./icons";
 import { same, escapeHtml } from "./hotkey";
 import * as recorder from "./recorder";
@@ -292,6 +293,7 @@ content.addEventListener("click", (e) => {
   } else if (theme) void run(api.setTheme(theme.dataset.themeChoice as Theme));
   else if (toggleEl?.id === "autostart") void run(api.setAutostart(flipped(toggleEl)));
   else if (toggleEl?.id === "show-popup") void run(api.setShowPopup(flipped(toggleEl)));
+  else if (toggleEl?.id === "profile-button") void run(api.setProfileButton(flipped(toggleEl)));
   else if (action === "apply") void apply();
   else if (action === "save") void save();
   else if (action === "discard") {
@@ -303,7 +305,7 @@ content.addEventListener("click", (e) => {
   else if (action === "duplicate") startNew(draft());
   else if (action === "new") startNew();
   else if (action === "find") void openFinder();
-  else if (action === "refresh") void run(api.refreshReceiver(), "Receiver checked.");
+  else if (action === "refresh") void run(api.refreshReceiver(), "Mouse checked.");
   else if (action === "open-file") void run(api.openProfilesFile());
   else if (action === "preview") {
     const name = ui.snap.active ?? ui.snap.profiles[0]?.name;
@@ -319,10 +321,10 @@ content.addEventListener("input", (e) => {
     $(content, "#name-msg").innerHTML = "";
     if (!draft().originalName) sidebar.render(side);
   } else if (t.id === "aim-slider") {
-    editor.setAim(content, ui.snap.valid_dpis[Number(t.value)]);
+    editor.setAim(content, sliderStops(ui.snap.valid_dpis)[Number(t.value)]);
     $(content, "#aim-msg").innerHTML = "";
   } else if (t.classList.contains("slider")) {
-    editor.setStage(content, Number(t.dataset.i), ui.snap.valid_dpis[Number(t.value)]);
+    editor.setStage(content, Number(t.dataset.i), sliderStops(ui.snap.valid_dpis)[Number(t.value)]);
     $(content, "#dpi-msg").innerHTML = "";
   } else return;
   editor.refreshDirty(content);

@@ -6,7 +6,7 @@ use crate::popup::{self, Popup};
 use crate::state::{AppState, HotkeyAction};
 use crate::{actions, aim, hotkeys, raw_mouse, window};
 use anyhow::{Result, bail};
-use dm220::device::Receiver;
+use dm220::mouse::Mouse;
 use serde::Serialize;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -68,7 +68,10 @@ pub fn try_dpi(app: &AppHandle, dpi: u32) -> Result<()> {
     if !testing() {
         bail!("The test has ended.");
     }
-    Receiver::open()?.set_dpi_stages(&[dpi], 1)?;
+    let mut mouse = Mouse::open()?;
+    // Without this the G502's DPI buttons would switch to a stage from its own memory.
+    mouse.take_over()?;
+    mouse.set_dpi_stages(&[dpi], 1)?;
     Ok(())
 }
 
@@ -98,7 +101,7 @@ pub fn stop(app: &AppHandle) {
 /// The app is quitting: undoes a test speed right away, as there is no later.
 pub fn quit(app: &AppHandle) {
     if TESTING.swap(false, Ordering::SeqCst) {
-        let _ = actions::restore_active_profile(app);
+        let _ = actions::undo_temporary_dpi(app);
     }
 }
 

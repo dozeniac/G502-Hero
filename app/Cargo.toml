@@ -1,8 +1,8 @@
 [package]
 name = "dm220-app"
-version = "0.2.2"
+version = "0.5.0"
 edition = "2024"
-description = "Tray app with DPI profiles and hotkeys for the Deltaco Gaming DM220"
+description = "Tray app with DPI profiles and hotkeys for the Logitech G502 HERO and the Deltaco Gaming DM220"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

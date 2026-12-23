@@ -22,6 +22,7 @@ export const api = {
   setAutostart: (enabled: boolean) => invoke<Snapshot>("set_autostart", { enabled }),
   setTheme: (theme: Theme) => invoke<Snapshot>("set_theme", { theme }),
   setShowPopup: (show: boolean) => invoke<Snapshot>("set_show_popup", { show }),
+  setProfileButton: (enabled: boolean) => invoke<Snapshot>("set_profile_button", { enabled }),
   refreshReceiver: () => invoke<Snapshot>("refresh_receiver"),
   openProfilesFile: () => invoke<void>("open_profiles_file"),
   previewPopup: (name: string) => invoke<void>("preview_popup", { name }),
