@@ -62,6 +62,11 @@ export class Arena {
   private readonly cleanup = new AbortController();
   /** Set while a round runs; ends it early. */
   private interrupt: (() => void) | null = null;
+  /** Set while a panel waits for a click; gives up on it. */
+  private dismiss: (() => void) | null = null;
+  /** The app ended the test because the window was closed. */
+  private stopped = false;
+  private unlisten: (() => void) | null = null;
   /** Counts per unit of the browser's movement. 1 unless the browser scales it. */
   private scale = 1;
   private seen = { x: 0, y: 0 };
@@ -84,11 +89,17 @@ export class Arena {
     window.addEventListener("blur", () => this.interrupt?.(), { signal });
     window.addEventListener("keydown", (e) => e.key === "Escape" && this.interrupt?.(), { signal });
     document.addEventListener("pointerlockchange", () => !document.pointerLockElement && this.interrupt?.(), { signal });
+    this.unlisten = await api.onFinderStopped(() => {
+      this.stopped = true;
+      this.dismiss?.();
+      this.interrupt?.();
+    });
     await api.finderBegin();
   }
 
   async close(): Promise<void> {
     this.cleanup.abort();
+    this.unlisten?.();
     if (document.pointerLockElement) document.exitPointerLock();
     this.root.remove();
     await api.finderEnd();
@@ -107,7 +118,7 @@ export class Arena {
       try {
         await api.finderTryDpi(round.dpi);
       } catch (e) {
-        throw new Stopped(String(e));
+        throw new Stopped(this.stopped ? "" : String(e));
       }
       const trials = await this.play(test, round);
       if (trials) return trials;
@@ -122,6 +133,7 @@ export class Arena {
    * Rejects with Stopped if the user stops testing.
    */
   menu<Id extends string>(title: string, html: string, buttons: ReadonlyArray<readonly [Id, string]>): Promise<Id> {
+    if (this.stopped) return Promise.reject(new Stopped());
     if (document.pointerLockElement) document.exitPointerLock();
     this.count.textContent = "";
     this.g.clearRect(0, 0, innerWidth, innerHeight);
@@ -133,10 +145,12 @@ export class Arena {
         ${buttons.map(([id, label], i) => `<button class="btn ${i === last ? "btn-primary" : "btn-outline"}" data-id="${id}">${label}</button>`).join("")}</div>`;
     const shown = performance.now();
     return new Promise((resolve, reject) => {
+      this.dismiss = () => reject(new Stopped());
       this.panel.onclick = (e) => {
         const button = closest(e.target, "button");
         if (!button || performance.now() - shown < PANEL_DELAY_MS) return;
         this.panel.onclick = null;
+        this.dismiss = null;
         this.panel.hidden = true;
         if (button.dataset.id) resolve(button.dataset.id as Id);
         else reject(new Stopped());
@@ -161,7 +175,7 @@ export class Arena {
   /** Null if it was interrupted. */
   private play(test: Test, round: Round): Promise<Trial[] | null> {
     const sequence = [...round.warmup, ...round.order];
-    if (test.locked && !document.pointerLockElement) return Promise.resolve(null);
+    if (this.stopped || (test.locked && !document.pointerLockElement)) return Promise.resolve(null);
     const colors = this.palette();
     const trials: Trial[] = [];
     const ended = new AbortController();

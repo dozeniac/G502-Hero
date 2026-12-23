@@ -8,7 +8,7 @@ import { icon } from "../icons";
 import { freeHotkey, savedProfile, ui, uniqueName } from "../state";
 import type { Aim, Snapshot, TurnUpdate } from "../types";
 import {
-  bestTwo, dpiForGame, GAME_SPEEDS, nearest, rounds, shuffled, SIGHTS_SHARES, stagesAround, summarize,
+  bestTwo, dpiForGame, GAME_SPEEDS, isOff, nearest, rounds, shuffled, SIGHTS_SHARES, stagesAround, summarize,
   WORK_SPEEDS, type Summary, type Tested, type Trial,
 } from "./analysis";
 import { Arena, Stopped, type Test } from "./arena";
@@ -44,6 +44,8 @@ interface Result {
   /** 1-based stage of the best speed. */
   best: number;
   aim: number | null;
+  /** The mouse has no DPI near the best speed for aiming. */
+  aimOff: boolean;
   /** The mouse has no DPI near the best speed: how many times faster the game should turn. */
   gameFactor: number | null;
 }
@@ -215,6 +217,7 @@ function resultsHtml(): string {
           r.gameFactor > 1 ? `${format(r.gameFactor)} times higher` : `to ${format(r.gameFactor)} of what it is`
         } and run the test again.`,
       );
+    if (r.aimOff) notes.push(`Your mouse has no DPI close to your best speed for aiming. ${r.aim} DPI is the nearest it has.`);
     return `
       <section class="card">
         <div class="finder-name"><input class="input" data-result="${i}" maxlength="${MAX_NAME}" value="${escapeHtml(r.name)}" aria-label="Profile name">
@@ -309,6 +312,10 @@ async function measure(id: string | null): Promise<void> {
     if (!listeningForTurns) {
       listeningForTurns = true;
       await api.onTurn(onTurn);
+      await api.onFinderStopped(() => {
+        measuring = null;
+        if (step === "games") draw();
+      });
     }
     await api.finderListenForTurn(id !== null);
   } catch (e) {
@@ -373,13 +380,15 @@ async function test(): Promise<void> {
   function result(use: Use, speed: number, degrees: number | null, aim: number | null): Result {
     const dpi = (value: number) => (degrees ? dpiForGame(value, degrees) : value);
     const { dpis, best, off } = stagesAround(dpi(speed), valid);
+    const aimDpi = aim ? nearest(valid, dpi(aim)) : null;
     const title = use.kind === "general" ? "Shooter" : titleOf(use);
     return {
       use,
       name: uniqueName(title),
       stages: dpis,
       best,
-      aim: aim ? nearest(valid, dpi(aim)) : null,
+      aim: aimDpi,
+      aimOff: aimDpi !== null && isOff(aimDpi, dpi(aim ?? 0)),
       gameFactor: off ? dpi(speed) / dpis[best - 1] : null,
     };
   }

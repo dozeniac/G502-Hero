@@ -11,7 +11,7 @@ Stack: Rust (edition 2024), hidapi, Tauri 2 for the tray app, TypeScript and SCS
 ```powershell
 cargo test --workspace               # all tests; build the UI first (npm run build in app\ui)
 cd app\ui; npm test; cd ..\..         # the DPI finder's maths
-cargo test --workspace -- --include-ignored   # also the raw input test, which moves the pointer (Windows)
+cargo test --workspace -- --include-ignored   # also the raw input test, which moves the pointer (Windows; fails if the mouse is touched)
 cargo run --example g502             # read the G502's settings, change nothing
 cargo run --example g502 test        # change the DPI for a moment and put it back
 cargo run --example g502 buttons     # guided: press buttons, see what the mouse reports
@@ -59,7 +59,7 @@ The message layouts come from the libratbag project (`src/hidpp20.c`) and cvuche
 - The score is Fitts' bits per second, with extra time for each miss. A parabola over log2(speed) smooths the scores; the best speed and its better neighbour are offered, and the user takes one or the average. The stages are 75%, 100% and 125% of it.
 - The shooting test compares turning speeds, not DPI values: "reference DPI" is the DPI in a game that turns 0.044 degrees per count. One test therefore covers all games, and `dpiForGame` converts it with each game's own degrees per count. That comes from the typed sensitivity (`games.ts`) or from a measured full turn.
 - A turn is measured with F8 and `raw_mouse.rs`, which counts the sensor's steps through Windows raw input while the game has focus.
-- During the tests the app sets DPI values without saving them. Profile hotkeys, the DPI buttons and hold to aim are off until `finder::end`, which puts the active profile back.
+- During the tests the app sets DPI values without saving them. Profile hotkeys, the DPI buttons and hold to aim are off until `finder::end`, which puts the active profile back. Closing the window (`finder::stop`) or quitting (`finder::quit`) ends a test too; `finder-stopped` tells the page, and `try_dpi` refuses to write once no test runs.
 
 To add a game, add its name and yaw (degrees per count at sensitivity 1) to `games.ts`.
 

@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { bestTwo, dpiForGame, GAME_SPEEDS, rounds, stagesAround, summarize, type Summary, type Trial } from "./analysis.ts";
+import { bestTwo, dpiForGame, GAME_SPEEDS, isOff, rounds, stagesAround, summarize, type Summary, type Trial } from "./analysis.ts";
 
 const G502 = Array.from({ length: 511 }, (_, i) => 100 + 50 * i);
+/** The DM220's: 200-2400 and 3000-4800, in steps of 100. */
+const DM220 = Array.from({ length: 47 }, (_, i) => 200 + 100 * i).filter((dpi) => dpi <= 2400 || dpi >= 3000);
 const hit = (over: Partial<Trial> = {}): Trial => ({ bits: 4, ms: 1000, misses: 0, hit: true, ...over });
 const scored = (scores: Record<number, number>): Summary[] =>
   Object.entries(scores).map(([speed, score]) => ({ speed: Number(speed), score, accuracy: 1, ms: 1000 }));
@@ -36,8 +38,18 @@ test("a game's sensitivity decides the DPI", () => {
   assert.equal(Math.round(dpiForGame(800, 0.07 * 0.4)), 1257);
 });
 
-test("stages surround the best speed and flag what the mouse cannot do", () => {
-  assert.deepEqual(stagesAround(810, G502), { dpis: [600, 800, 1000], best: 2, off: false });
+test("stages surround the best speed", () => {
+  assert.deepEqual(stagesAround(810, DM220), { dpis: [600, 800, 1000], best: 2, off: false });
+  // Low: at least one step of the sensor apart, and nothing below the lowest.
+  assert.deepEqual(stagesAround(300, DM220), { dpis: [200, 300, 400], best: 2, off: false });
+  assert.deepEqual(stagesAround(200, DM220), { dpis: [200, 300], best: 1, off: false });
+  // Around the gap in the sensor's values.
+  assert.deepEqual(stagesAround(2300, DM220), { dpis: [1700, 2300, 3000], best: 2, off: false });
   assert.deepEqual(stagesAround(100, G502), { dpis: [100, 150], best: 1, off: false });
-  assert.equal(stagesAround(40, G502).off, true);
+});
+
+test("a speed the mouse cannot do is flagged", () => {
+  assert.equal(stagesAround(150, DM220).off, true);
+  assert.equal(stagesAround(2690, DM220).off, true);
+  assert.equal(isOff(200, 195), false);
 });

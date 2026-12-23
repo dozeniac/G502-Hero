@@ -15,6 +15,8 @@ use tauri::{AppHandle, Emitter, Manager};
 /// Starts and ends the measurement of a full turn. A plain key, so it can be pressed in a game.
 pub const TURN_KEY: &str = "F8";
 const TURN_EVENT: &str = "turn";
+/// Tells the settings window that the app ended a test or a measurement itself.
+const STOPPED_EVENT: &str = "finder-stopped";
 /// Less movement than this between the two presses is a mistake, not a full turn.
 const MIN_TURN_COUNTS: u64 = 200;
 
@@ -57,10 +59,15 @@ pub fn begin(app: &AppHandle) {
     }
 }
 
-/// Puts `dpi` on the mouse without saving it anywhere.
+/// Puts `dpi` on the mouse without saving it anywhere. Refused once the test has ended, because
+/// nothing would undo it.
 pub fn try_dpi(app: &AppHandle, dpi: u32) -> Result<()> {
     let state = app.state::<AppState>();
+    // Checked under the lock: `end` clears the flag first, so its undo always comes after this.
     let _device = state.device_lock.lock().unwrap();
+    if !testing() {
+        bail!("The test has ended.");
+    }
     let mut mouse = Mouse::open()?;
     // Without this the G502's DPI buttons would switch to a stage from its own memory.
     mouse.take_over()?;
@@ -82,6 +89,22 @@ pub fn end(app: &AppHandle) {
     actions::spawn(actions::undo_temporary_dpi);
 }
 
+/// The window was closed: ends whatever the finder was doing and tells its page.
+pub fn stop(app: &AppHandle) {
+    end(app);
+    if listening_for_turn() {
+        let _ = listen_for_turn(app, false);
+    }
+    let _ = app.emit_to(window::MAIN, STOPPED_EVENT, ());
+}
+
+/// The app is quitting: undoes a test speed right away, as there is no later.
+pub fn quit(app: &AppHandle) {
+    if TESTING.swap(false, Ordering::SeqCst) {
+        let _ = actions::undo_temporary_dpi(app);
+    }
+}
+
 /// Turns the key for measuring a full turn on or off.
 pub fn listen_for_turn(app: &AppHandle, on: bool) -> Result<()> {
     *TURN.lock().unwrap() = if on { Turn::Ready } else { Turn::Off };
@@ -89,6 +112,8 @@ pub fn listen_for_turn(app: &AppHandle, on: bool) -> Result<()> {
     hotkeys::register_all(app);
     let taken = !app.state::<AppState>().hotkeys.lock().unwrap().values().any(|a| matches!(a, HotkeyAction::MeasureTurn));
     if on && taken {
+        *TURN.lock().unwrap() = Turn::Off;
+        raw_mouse::set_running(testing());
         bail!("{TURN_KEY} is taken by another app.");
     }
     Ok(())

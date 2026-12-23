@@ -7,6 +7,8 @@ import type { Aim, Snapshot, Theme, TurnUpdate } from "./types";
 const STATE_EVENT = "state";
 /** Event for each press of the key that measures a full turn (finder::TURN_EVENT). */
 const TURN_EVENT = "turn";
+/** finder::STOPPED_EVENT */
+const STOPPED_EVENT = "finder-stopped";
 
 export const api = {
   getState: () => invoke<Snapshot>("get_state"),
@@ -32,6 +34,8 @@ export const api = {
   finderPointerAcceleration: () => invoke<boolean>("finder_pointer_acceleration"),
   onTurn: (handler: (update: TurnUpdate) => void): Promise<UnlistenFn> =>
     listen<TurnUpdate>(TURN_EVENT, (e) => handler(e.payload)),
+  /** The app ended a test or a measurement itself, because the window was closed. */
+  onFinderStopped: (handler: () => void): Promise<UnlistenFn> => listen(STOPPED_EVENT, () => handler()),
   onState: (handler: (snap: Snapshot) => void): Promise<UnlistenFn> =>
     listen<Snapshot>(STATE_EVENT, (e) => handler(e.payload)),
 };

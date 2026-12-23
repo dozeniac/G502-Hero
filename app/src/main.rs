@@ -102,8 +102,7 @@ fn main() {
             {
                 api.prevent_close();
                 let _ = win.hide();
-                finder::end(win.app_handle());
-                let _ = finder::listen_for_turn(win.app_handle(), false);
+                finder::stop(win.app_handle());
                 hotkeys::set_paused(win.app_handle(), false);
             }
         })
@@ -111,6 +110,7 @@ fn main() {
         .expect("The app failed to start")
         .run(|app, event| {
             if let RunEvent::Exit = event {
+                finder::quit(app);
                 // Without the app nobody handles the DPI buttons, so the mouse's own profile does.
                 let _ = actions::release_mouse(app);
             }
