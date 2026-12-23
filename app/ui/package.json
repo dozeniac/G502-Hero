@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "check": "tsc --noEmit"
+    "check": "tsc --noEmit",
+    "test": "node --test src/finder/*.test.ts"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.0.0"

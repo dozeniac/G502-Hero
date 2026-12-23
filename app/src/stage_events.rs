@@ -48,7 +48,7 @@ fn open(app: &AppHandle) -> anyhow::Result<MouseEvents> {
 
 /// A DPI button on a mouse that leaves the switching to the app.
 fn on_step(app: &AppHandle, step: i8) {
-    if crate::aim::AIMING.load(std::sync::atomic::Ordering::SeqCst) {
+    if crate::aim::AIMING.load(std::sync::atomic::Ordering::SeqCst) || crate::finder::testing() {
         return;
     }
     let state = app.state::<AppState>();
@@ -66,7 +66,7 @@ fn on_step(app: &AppHandle, step: i8) {
 
 fn on_stage(app: &AppHandle, stage: u8) {
     // While aiming the mouse sits on a borrowed stage; the stage to return to must not change.
-    if crate::aim::AIMING.load(std::sync::atomic::Ordering::SeqCst) {
+    if crate::aim::AIMING.load(std::sync::atomic::Ordering::SeqCst) || crate::finder::testing() {
         return;
     }
     let state = app.state::<AppState>();

@@ -21,7 +21,8 @@ use std::sync::mpsc::{Receiver as Rx, Sender, channel};
 use std::time::Instant;
 use tauri::{AppHandle, Manager};
 
-/// Which button the hook reacts to; NO_BUTTON while the active profile has no aim DPI.
+/// Which button the hook reacts to; NO_BUTTON while the active profile has no aim DPI or the DPI
+/// finder is testing.
 static AIM_BUTTON: AtomicU8 = AtomicU8::new(NO_BUTTON);
 const NO_BUTTON: u8 = 0;
 /// True from the press being queued until the release; read by the stage listener.
@@ -52,7 +53,7 @@ pub fn sync(app: &AppHandle) {
     let state = app.state::<AppState>();
     let store = state.store.lock().unwrap();
     let aim = store.active.as_deref().and_then(|n| store.profiles.get(n)).and_then(|p| p.aim);
-    let code = aim.map_or(NO_BUTTON, |a| button_code(a.button));
+    let code = aim.filter(|_| !crate::finder::testing()).map_or(NO_BUTTON, |a| button_code(a.button));
     let old = AIM_BUTTON.swap(code, Ordering::SeqCst);
     // The held button changed or went away: its release would never be seen, so release now.
     if old != code && AIMING.load(Ordering::SeqCst) {

@@ -2,9 +2,9 @@
 
 use crate::state::{AppState, Snapshot};
 use crate::settings::Theme;
-use crate::{actions, hotkeys, palette, window};
+use crate::{actions, finder, hotkeys, palette, raw_mouse, window};
 use dm220::profiles::{Aim, Profile};
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State};
 use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_opener::OpenerExt;
 
@@ -80,8 +80,12 @@ pub fn delete_profile(app: AppHandle, state: State<AppState>, name: String) -> C
 }
 
 #[tauri::command]
-pub async fn apply_profile(app: AppHandle, name: String) -> CmdResult {
+pub async fn apply_profile(app: AppHandle, name: String, stage: Option<u8>) -> CmdResult {
     let worker = app.clone();
+    // Without a stage the mouse stays on the one it is on.
+    if stage.is_some() {
+        *app.state::<AppState>().current_stage.lock().unwrap() = stage;
+    }
     tauri::async_runtime::spawn_blocking(move || actions::apply_profile(&worker, &name))
         .await
         .map_err(err)?
@@ -155,4 +159,38 @@ pub fn preview_popup(app: AppHandle, state: State<AppState>, name: String) -> Re
     let app2 = app.clone();
     let _ = app.run_on_main_thread(move || crate::popup::show(&app2, crate::popup::Popup::applied(&name, &profile, color, None)));
     Ok(())
+}
+
+#[tauri::command]
+pub fn finder_begin(app: AppHandle) {
+    finder::begin(&app);
+}
+
+#[tauri::command]
+pub async fn finder_try_dpi(app: AppHandle, dpi: u32) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || finder::try_dpi(&app, dpi))
+        .await
+        .map_err(err)?
+        .map_err(|e| format!("Could not change the DPI: {e:#}"))
+}
+
+#[tauri::command]
+pub fn finder_end(app: AppHandle) {
+    finder::end(&app);
+}
+
+#[tauri::command]
+pub fn finder_listen_for_turn(app: AppHandle, on: bool) -> Result<(), String> {
+    finder::listen_for_turn(&app, on).map_err(err)
+}
+
+/// Movement the sensor reported since the tests began, if this system can count it.
+#[tauri::command]
+pub fn finder_counts() -> Option<raw_mouse::Counts> {
+    raw_mouse::read()
+}
+
+#[tauri::command]
+pub fn finder_pointer_acceleration() -> bool {
+    finder::pointer_acceleration()
 }

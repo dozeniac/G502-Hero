@@ -9,7 +9,7 @@ import * as recorder from "./recorder";
 import * as sidebar from "./views/sidebar";
 import * as editor from "./views/editor";
 import * as general from "./views/general";
-import { ui, draft, GENERAL, draftFrom, draftAim, isDirty, savedProfile, newDraft, usedHotkeys, type Draft } from "./state";
+import { ui, draft, FINDER, GENERAL, draftFrom, draftAim, isDirty, savedProfile, newDraft, usedHotkeys, type Draft } from "./state";
 import type { AimButton, Snapshot, Theme } from "./types";
 
 const side = byId("sidebar");
@@ -20,6 +20,8 @@ const DELETE_CONFIRM_MS = 3000;
 const TOAST_MS = { ok: 2200, error: 4500 } as const;
 let toastTimer = 0;
 let deleteArmedUntil = 0;
+/** The DPI finder, loaded the first time it is opened. */
+let finder: typeof import("./finder") | null = null;
 
 type ToastKind = keyof typeof TOAST_MS;
 
@@ -38,12 +40,15 @@ function renderEmpty(): void {
       <h2>No profiles yet</h2>
       <p>A profile is a set of DPI stages for the mouse, with a hotkey to switch to it.</p>
       <button class="btn btn-primary" data-action="new">${icon("plus", "icon-sm")}New profile</button>
+      <button class="btn btn-ghost" data-action="find">${icon("crosshair", "icon-sm")}Find my DPI with a test</button>
     </div></div>`;
 }
 
 function renderContent(): void {
+  if (ui.view !== FINDER) finder?.leave();
   if (ui.view === "profile" && ui.draft) editor.render(content);
   else if (ui.view === GENERAL) general.render(content);
+  else if (ui.view === FINDER) finder?.render(content);
   else renderEmpty();
 }
 
@@ -75,6 +80,20 @@ function selectFallback(): void {
   const preferred = savedProfile(ui.snap.active) ?? ui.snap.profiles[0];
   if (preferred) return selectProfile(preferred.name);
   ui.view = "empty";
+  ui.draft = null;
+  renderAll();
+}
+
+async function openFinder(): Promise<void> {
+  finder ??= await import("./finder");
+  finder.connect({
+    toast,
+    showProfile: (snap, name) => {
+      ui.snap = snap;
+      selectProfile(name);
+    },
+  });
+  ui.view = FINDER;
   ui.draft = null;
   renderAll();
 }
@@ -229,9 +248,13 @@ side.addEventListener("click", (e) => {
     if (ui.draft?.originalName === name && ui.view === "profile") return;
     if (guardLeave()) selectProfile(name);
   } else if (nav) {
-    if (ui.view === GENERAL || !guardLeave()) return;
-    ui.view = GENERAL;
-    renderAll();
+    const view = nav.dataset.view;
+    if (ui.view === view || !guardLeave()) return;
+    if (view === FINDER) void openFinder();
+    else {
+      ui.view = GENERAL;
+      renderAll();
+    }
   } else if (action === "new") startNew();
   else if (action === "refresh") void run(api.refreshReceiver());
 });
@@ -280,6 +303,7 @@ content.addEventListener("click", (e) => {
   } else if (action === "delete") void remove();
   else if (action === "duplicate") startNew(draft());
   else if (action === "new") startNew();
+  else if (action === "find") void openFinder();
   else if (action === "refresh") void run(api.refreshReceiver(), "Mouse checked.");
   else if (action === "open-file") void run(api.openProfilesFile());
   else if (action === "preview") {

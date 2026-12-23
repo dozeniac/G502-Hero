@@ -10,6 +10,8 @@ Stack: Rust (edition 2024), hidapi, Tauri 2 for the tray app, TypeScript and SCS
 
 ```powershell
 cargo test --workspace               # all tests; build the UI first (npm run build in app\ui)
+cd app\ui; npm test; cd ..\..         # the DPI finder's maths
+cargo test --workspace -- --include-ignored   # also the raw input test, which moves the pointer (Windows)
 cargo run --example g502             # read the G502's settings, change nothing
 cargo run --example g502 test        # change the DPI for a moment and put it back
 cargo run --example g502 buttons     # guided: press buttons, see what the mouse reports
@@ -46,6 +48,19 @@ The mouse is USB `046D:C08B` and speaks Logitech's HID++ 2.0. `hidpp.rs` builds 
 
 The message layouts come from the libratbag project (`src/hidpp20.c`) and cvuchener/hidpp.
 
+### DPI finder (`app/ui/src/finder`, `app/src/finder.rs`)
+
+"Find my DPI" tests the user's accuracy at different speeds and makes a profile per use: work, first-person games in general, and any number of games.
+
+- `index.ts` is the wizard, `arena.ts` the full-screen area that runs rounds, `analysis.ts` the maths. `pointTest.ts` (desktop) and `shootTest.ts` (first person, also aiming down sights) are the tests. The wizard and each test are separate files that load when first used, so they cost nothing at start. The tests draw on a 2D canvas; keep it free of 3D libraries.
+- Each test tries six speeds twice, in random order and then in reverse, so practice favours none. Every round has the same targets in another order, after three that do not count. The user is not told the speed.
+- The score is Fitts' bits per second, with extra time for each miss. A parabola over log2(speed) smooths the scores; the best speed and its better neighbour are offered, and the user takes one or the average. The stages are 75%, 100% and 125% of it.
+- The shooting test compares turning speeds, not DPI values: "reference DPI" is the DPI in a game that turns 0.044 degrees per count. One test therefore covers all games, and `dpiForGame` converts it with each game's own degrees per count. That comes from the typed sensitivity (`games.ts`) or from a measured full turn.
+- A turn is measured with F8 and `raw_mouse.rs`, which counts the sensor's steps through Windows raw input while the game has focus.
+- During the tests the app sets DPI values without saving them. Profile hotkeys, the DPI buttons and hold to aim are off until `finder::end`, which puts the active profile back.
+
+To add a game, add its name and yaw (degrees per count at sensitivity 1) to `games.ts`.
+
 ### DM220 (`src/device.rs`, `src/protocol.rs`)
 
 The protocol, what differs from the G502 and the `tools/hidspy` logger are described in `docs/dm220.md`.
@@ -68,6 +83,8 @@ The images in `docs/screenshots` are the built UI (`npm run build`, then `npx vi
 - In host mode the G502 ignores button assignments stored in its memory, such as macros made with G HUB. Each button then sends its plain mouse button.
 - If the app crashes, the G502 stays in host mode until it is unplugged or the app starts again.
 - On Windows every open handle to the G502 receives every reply, so `G502::call` clears old reports before it sends.
+- Browsers may report captured mouse movement in screen pixels instead of counts. `Arena.calibrate` compares it with `raw_mouse` during warm-up targets and corrects the scale.
+- A DM220 without an active profile keeps the last DPI the finder tried, because its old stages cannot be read back.
 - Sliders are coarser at high DPI when a mouse has many values (`sliderStops` in `app/ui/src/dpi.ts`). Typed values can be any valid DPI.
 - HID++ messages are big-endian, but the DPI values in the G502's profile memory are little-endian.
 - Windows shows the G502's vendor interface as separate collections per report size. The code uses only the 20-byte one (usage `FF00:0002`).

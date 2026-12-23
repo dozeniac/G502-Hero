@@ -140,6 +140,17 @@ pub fn release_mouse(app: &AppHandle) -> Result<()> {
     Mouse::open()?.release()
 }
 
+/// After the DPI finder tried values on the mouse: back to the active profile, or to the mouse's
+/// own memory if there is none.
+pub fn undo_temporary_dpi(app: &AppHandle) -> Result<()> {
+    let state = app.state::<AppState>();
+    if active_profile(&state).is_none() {
+        return release_mouse(app);
+    }
+    let _device = state.device_lock.lock().unwrap();
+    restore_profile(&state, &mut Mouse::open()?)
+}
+
 /// Re-reads profiles.toml after an outside edit (CLI, text editor).
 pub fn reload_store(app: &AppHandle) -> Result<()> {
     let mut store = Store::load()?;

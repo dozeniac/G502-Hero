@@ -19,6 +19,8 @@ A small popup at the bottom of the screen shows when you switch profile or press
 
 - **DPI profiles** with 1 to 5 stages each, from 100 to 25600 DPI in steps of 50. The two DPI buttons beside the
   left click step up and down through the stages.
+- **Find my DPI**: a test that finds your speed. You click and shoot targets at different speeds without knowing which is
+  which, and get a profile for work, for first-person games in general or for a certain game.
 - **Global hotkeys**: one per profile (`Ctrl+Alt+1`, `Ctrl+Alt+2`, ... by default) and one for the next profile
   (`Ctrl+Alt+0`). The new DPI takes effect at once.
 - **Hold to aim**: a separate DPI while you hold the right mouse button or a side button. Let go and the mouse
@@ -45,6 +47,18 @@ Close G HUB before you start the app, because both control the same mouse.
 3. Click **Apply to mouse**.
 
 Closing the window keeps the app running in the tray. To stop it, choose **Quit** in the tray menu.
+
+### Find my DPI
+
+![Find my DPI](docs/screenshots/finder-dark.png)
+
+Click **Find my DPI** at the bottom left and choose what you use the mouse for. The work test and the shooting test take
+about four minutes each. The app picks your two best speeds; try both and choose one, or take the average. Each profile
+gets that speed, a slower one and a faster one.
+
+For a certain game the app needs to know how fast you turn in it. Type your in-game sensitivity (Counter-Strike 2,
+Valorant, Apex Legends and Overwatch 2), or let the app measure one full turn, which works for any game where you can
+turn all the way around. After that, only the DPI changes and the game's settings stay as they are.
 
 ### What happens to the mouse's own settings
 
