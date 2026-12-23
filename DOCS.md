@@ -54,6 +54,8 @@ The protocol, the app's features and the release steps are described in README.m
 
 ## Gotchas
 
+- `lock()` inside a method chain stays held until the whole statement ends. In `tray::create` that froze the app at start, so read shared state into a variable first.
+- `cargo test` never starts the app. On Linux it runs under `xvfb-run`, which is enough to catch a startup freeze without a mouse.
 - In host mode the G502 ignores button assignments stored in its memory, such as macros made with G HUB. Each button then sends its plain mouse button.
 - If the app crashes, the G502 stays in host mode until it is unplugged or the app starts again.
 - On Windows every open handle to the G502 receives every reply, so `G502::call` clears old reports before it sends.

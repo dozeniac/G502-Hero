@@ -17,9 +17,11 @@ const ID_AUTOSTART: &str = "autostart";
 const ID_QUIT: &str = "quit";
 
 pub fn create(app: &AppHandle) -> tauri::Result<()> {
+    // Read before the builder chain: a lock taken inside it would still be held in build_menu.
+    let mouse = app.state::<AppState>().model.lock().unwrap().name();
     TrayIconBuilder::with_id(TRAY_ID)
         .icon(icon::render(&IconState::Profile(palette::NEUTRAL)))
-        .tooltip(app.state::<AppState>().model.lock().unwrap().name())
+        .tooltip(mouse)
         .menu(&build_menu(app)?)
         // One click opens the profile menu: switching is the common job. Double-click edits.
         .show_menu_on_left_click(true)
