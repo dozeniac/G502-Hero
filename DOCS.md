@@ -48,7 +48,13 @@ The message layouts come from the libratbag project (`src/hidpp20.c`) and cvuche
 
 ### DM220 (`src/device.rs`, `src/protocol.rs`)
 
-The protocol, the app's features and the release steps are described in README.md.
+The protocol, what differs from the G502 and the `tools/hidspy` logger are described in `docs/dm220.md`.
+
+## How-tos
+
+### Updating the screenshots
+
+The images in `docs/screenshots` are the built UI (`npm run build`, then `npx vite preview` in `app/ui`) opened in Chromium with sample data, so they need neither Windows nor a mouse. Before the page loads, set `window.__TAURI_INTERNALS__` with an `invoke` that returns a `Snapshot` (`app/ui/src/types.ts`) for `get_state`. For `popup.html`, keep the handler passed to `plugin:event|listen` and call it with a `PopupPayload`. On Linux, load Selawik as `Segoe UI`. Sizes are 1180x960 and 420x112 at 2x scale.
 
 ## Conventions
 
