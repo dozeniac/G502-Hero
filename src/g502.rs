@@ -19,6 +19,8 @@ const REPLY_TIMEOUT: Duration = Duration::from_millis(1000);
 const FEATURE_ROOT_INDEX: u8 = 0;
 pub const FEATURE_DPI: u16 = 0x2201;
 pub const FEATURE_PROFILES: u16 = 0x8100;
+/// Reports every button press, whatever the button is set to do.
+pub const FEATURE_BUTTON_SPY: u16 = 0x8110;
 /// The G502 HERO has one sensor.
 const SENSOR: u8 = 0;
 
@@ -62,10 +64,22 @@ pub struct OnboardDpi {
     pub stages: [u16; 5],
 }
 
+/// Something the mouse reports on its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Event {
+    /// The mouse switched to another stage of its stored profile (0-based). Onboard mode only.
+    Stage(u8),
+    /// Memory sector of the stored profile the mouse switched to.
+    Profile(u16),
+    /// All buttons held right now, one bit each. Only while the button spy is on.
+    Buttons(u16),
+}
+
 pub struct G502 {
     dev: HidDevice,
     dpi_index: u8,
     profiles_index: u8,
+    spy_index: u8,
 }
 
 impl G502 {
@@ -81,9 +95,10 @@ impl G502 {
             })
             .ok_or_else(|| anyhow!("G502 HERO (USB 046D:C08B) not found. Is it plugged in?"))?;
         let dev = info.open_device(&api).context("Could not open the G502 HERO")?;
-        let mut mouse = Self { dev, dpi_index: 0, profiles_index: 0 };
+        let mut mouse = Self { dev, dpi_index: 0, profiles_index: 0, spy_index: 0 };
         mouse.dpi_index = mouse.feature_index(FEATURE_DPI)?;
         mouse.profiles_index = mouse.feature_index(FEATURE_PROFILES)?;
+        mouse.spy_index = mouse.feature_index(FEATURE_BUTTON_SPY)?;
         Ok(mouse)
     }
 
@@ -162,6 +177,18 @@ impl G502 {
         Ok(self.call(self.profiles_index, 0xB, &[])?[0])
     }
 
+    /// Switches to another stage of the stored profile. Onboard mode only.
+    pub fn set_stage(&self, stage: u8) -> Result<()> {
+        self.call(self.profiles_index, 0xC, &[stage])?;
+        Ok(())
+    }
+
+    /// Turns `Event::Buttons` on or off.
+    pub fn set_button_spy(&self, on: bool) -> Result<()> {
+        self.call(self.spy_index, if on { 1 } else { 2 }, &[])?;
+        Ok(())
+    }
+
     /// Reads a whole memory sector and checks its CRC.
     pub fn read_sector(&self, sector: u16, size: u16) -> Result<Vec<u8>> {
         let block = hidpp::PARAM_COUNT as u16;
@@ -184,11 +211,18 @@ impl G502 {
         Ok(data)
     }
 
-    /// The next report the mouse sends on its own, e.g. on a DPI button press.
-    pub fn next_event(&self, timeout: Duration) -> Result<Option<Vec<u8>>> {
+    /// Waits up to `timeout` for the mouse to report something. Ok(None) on timeout or an
+    /// unknown report; an error means the mouse went away. Events that arrive while a call
+    /// waits for its reply are lost.
+    pub fn next_event(&self, timeout: Duration) -> Result<Option<Event>> {
         let mut buf = [0u8; hidpp::REPORT_LEN];
         let n = self.dev.read_timeout(&mut buf, timeout.as_millis() as i32).context("Reading from the mouse failed")?;
-        Ok((n > 0).then(|| buf[..n].to_vec()))
+        Ok(hidpp::parse_event(&buf[..n]).and_then(|(feature, event, params)| match event {
+            0 if feature == self.spy_index => Some(Event::Buttons(hidpp::be16(&params))),
+            0 if feature == self.profiles_index => Some(Event::Profile(hidpp::be16(&params))),
+            1 if feature == self.profiles_index => Some(Event::Stage(params[0])),
+            _ => None,
+        }))
     }
 }
 

@@ -2,7 +2,7 @@
 //!
 //! cargo run --example g502            read settings, change nothing
 //! cargo run --example g502 test       change the DPI for a moment and put it back
-//! cargo run --example g502 watch      print what the mouse reports for 20 s; press its buttons
+//! cargo run --example g502 buttons    asks you to press buttons and prints what the mouse reports
 use anyhow::{Result, bail};
 use dm220::g502::{G502, Mode, PRODUCT_ID, VENDOR_ID, parse_onboard_dpi};
 use std::thread::sleep;
@@ -10,14 +10,24 @@ use std::time::{Duration, Instant};
 
 const TEST_DPIS: [u16; 2] = [400, 3200];
 const TEST_HOLD: Duration = Duration::from_millis(1500);
-const WATCH_TIME: Duration = Duration::from_secs(20);
+/// Buttons the guided test asks for.
+const BUTTONS: [&str; 5] = [
+    "the front DPI button (left edge, next to the left click, nearer the cable)",
+    "the back DPI button (right behind the front one)",
+    "the sniper button (thumb side, furthest forward)",
+    "the front side button (thumb, Forward in a browser)",
+    "the back side button (thumb, Back in a browser)",
+];
+const PRESS_TIMEOUT: Duration = Duration::from_secs(20);
+/// Keeps listening after the first report, to catch the release too.
+const PRESS_TAIL: Duration = Duration::from_millis(1200);
 
 fn main() -> Result<()> {
     match std::env::args().nth(1).as_deref() {
         None => info(),
         Some("test") => test(),
-        Some("watch") => watch(),
-        Some(other) => bail!("Unknown command '{other}'. Use test, watch or nothing."),
+        Some("buttons") => buttons(),
+        Some(other) => bail!("Unknown command '{other}'. Use test, buttons or nothing."),
     }
 }
 
@@ -65,9 +75,11 @@ fn test() -> Result<()> {
 
 fn try_dpis(mouse: &G502) -> Result<()> {
     for dpi in TEST_DPIS {
+        let start = Instant::now();
         mouse.set_dpi(dpi)?;
+        let took = start.elapsed();
         let now = mouse.dpi()?;
-        println!("  asked for {dpi}, mouse says {now}");
+        println!("  asked for {dpi}, mouse says {now} (took {took:.1?})");
         if now != dpi {
             bail!("the mouse stayed at {now} DPI");
         }
@@ -83,15 +95,47 @@ fn outcome(result: &Result<()>) -> String {
     }
 }
 
-fn watch() -> Result<()> {
+/// Asks for each button in both modes, and shows what arrives.
+fn buttons() -> Result<()> {
     let mouse = G502::open()?;
-    println!("Mode {:?}. Press the DPI buttons.", mouse.mode()?);
-    let start = Instant::now();
-    while start.elapsed() < WATCH_TIME {
-        if let Some(report) = mouse.next_event(Duration::from_millis(500))? {
-            let hex: Vec<String> = report.iter().map(|b| format!("{b:02x}")).collect();
-            println!("{:>5.1}s  {}  now {} DPI", start.elapsed().as_secs_f32(), hex.join(" "), mouse.dpi()?);
-        }
+    let (mode, stage, dpi) = (mouse.mode()?, mouse.current_stage(), mouse.dpi()?);
+    println!("Before: {dpi} DPI, {mode:?} mode, stage {stage:?}");
+    println!("If you stop this test early, unplug the mouse and plug it back in.");
+    let result = [Mode::Onboard, Mode::Host].into_iter().try_for_each(|m| ask_buttons(&mouse, m));
+    // Put everything back whatever happened above. The stage goes before the DPI: it loads its own.
+    let _ = mouse.set_button_spy(false);
+    mouse.set_mode(mode)?;
+    if let (Mode::Onboard, Ok(stage)) = (mode, stage) {
+        mouse.set_stage(stage)?;
     }
+    mouse.set_dpi(dpi)?;
+    println!("\nAfter:  {} DPI, {:?} mode, stage {:?}", mouse.dpi()?, mouse.mode()?, mouse.current_stage());
+    println!("All done, thank you. You can close this window.");
+    result
+}
+
+fn ask_buttons(mouse: &G502, mode: Mode) -> Result<()> {
+    mouse.set_mode(mode)?;
+    mouse.set_button_spy(true)?;
+    println!("\n=== {mode:?} mode, {} DPI ===", mouse.dpi()?);
+    for button in BUTTONS {
+        println!("Press and release {button}");
+        let mut end = Instant::now() + PRESS_TIMEOUT;
+        let mut heard = false;
+        while let Some(left) = end.checked_duration_since(Instant::now()) {
+            if let Some(event) = mouse.next_event(left)? {
+                println!("    {event:x?}");
+                if !heard {
+                    heard = true;
+                    end = Instant::now() + PRESS_TAIL;
+                }
+            }
+        }
+        println!("    {}, now {} DPI", if heard { "ok" } else { "nothing arrived" }, mouse.dpi()?);
+    }
+    println!("Do left click, right click, the wheel and both side buttons still work as usual? Type y or n, then Enter:");
+    let mut answer = String::new();
+    std::io::stdin().read_line(&mut answer)?;
+    println!("    answer: {}", answer.trim());
     Ok(())
 }

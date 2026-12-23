@@ -12,7 +12,7 @@ Stack: Rust (edition 2024), hidapi, Tauri 2 for the tray app, TypeScript and SCS
 cargo test -p dm220                  # core library tests
 cargo run --example g502             # read the G502's settings, change nothing
 cargo run --example g502 test        # change the DPI for a moment and put it back
-cargo run --example g502 watch       # print what the mouse reports; press its DPI buttons
+cargo run --example g502 buttons     # guided: press buttons, see what the mouse reports
 cd app\ui; npm ci; cd ..             # once, before building the tray app
 cargo tauri dev                      # run the tray app
 cargo tauri build                    # build the installer
@@ -28,9 +28,11 @@ The mouse is USB `046D:C08B` and speaks Logitech's HID++ 2.0. `hidpp.rs` builds 
 
 - DPI is feature `0x2201`, profile memory and mode are feature `0x8100`.
 - In onboard mode the mouse follows the profile in its own memory. In host mode the PC is in charge.
+- In onboard mode the mouse reports stage changes made with its DPI buttons. The button spy, feature `0x8110`, reports every press as a bit mask.
+- DPI changes work in both modes. The mouse accepts 100-25600 DPI in steps of 50 and has 11 buttons and 5 stored profiles.
 - The module never writes the mouse's memory. DPI and mode changes are lost when the mouse is unplugged.
 
-The message layouts come from the libratbag project (`src/hidpp20.c`).
+The message layouts come from the libratbag project (`src/hidpp20.c`) and cvuchener/hidpp.
 
 ### DM220 (`src/device.rs`, `src/protocol.rs`)
 

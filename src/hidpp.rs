@@ -65,6 +65,17 @@ pub fn parse_reply(request: &[u8; REPORT_LEN], report: &[u8]) -> Reply {
     Reply::Answer(params)
 }
 
+/// Splits a report the mouse sent on its own into feature index, event number and parameters.
+/// None for replies, which carry a software id.
+pub fn parse_event(report: &[u8]) -> Option<(u8, u8, Params)> {
+    if report.len() < REPORT_LEN || report[0] != REPORT_ID || report[1] != DEVICE_WIRED || report[3] & 0x0F != 0 {
+        return None;
+    }
+    let mut params = [0u8; PARAM_COUNT];
+    params.copy_from_slice(&report[4..REPORT_LEN]);
+    Some((report[2], report[3] >> 4, params))
+}
+
 pub fn error_text(code: u8) -> &'static str {
     match code {
         1 => "unknown error",
@@ -133,6 +144,8 @@ mod tests {
         let mut event = req;
         event[3] = 0x30;
         assert_eq!(parse_reply(&req, &event), Reply::Unrelated);
+        assert!(matches!(parse_event(&event), Some((0x07, 3, p)) if p[..3] == [0, 0x03, 0x20]));
+        assert_eq!(parse_event(&req), None);
         assert_eq!(parse_reply(&req, &req[..7]), Reply::Unrelated);
     }
 
