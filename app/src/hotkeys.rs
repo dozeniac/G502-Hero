@@ -1,6 +1,6 @@
 //! Global hotkeys: one per profile plus "next profile", re-registered whenever profiles change.
 
-use crate::actions;
+use crate::{actions, finder};
 use crate::state::{AppState, HotkeyAction, NEXT_HOTKEY_OWNER};
 use std::str::FromStr;
 use std::sync::atomic::Ordering;
@@ -20,6 +20,12 @@ pub fn register_all(app: &AppHandle) {
     let mut errors = state.hotkey_errors.lock().unwrap();
     map.clear();
     errors.clear();
+    if finder::listening_for_turn()
+        && let Ok(key) = parse(finder::TURN_KEY)
+        && gs.register(key).is_ok()
+    {
+        map.insert(key.id(), HotkeyAction::MeasureTurn);
+    }
     if state.hotkeys_paused.load(Ordering::SeqCst) {
         return;
     }
@@ -62,6 +68,7 @@ pub fn on_shortcut(app: &AppHandle, shortcut: &Shortcut, event: ShortcutEvent) {
     match action {
         Some(HotkeyAction::Apply(name)) => actions::spawn(move |app| actions::apply_profile(app, &name)),
         Some(HotkeyAction::Next) => actions::spawn(actions::apply_next),
+        Some(HotkeyAction::MeasureTurn) => finder::on_turn_key(app),
         None => {}
     }
 }

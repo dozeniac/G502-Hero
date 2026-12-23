@@ -34,7 +34,7 @@ function sideHtml(p: PopupPayload): string {
 function render(p: PopupPayload): void {
   const chips = chipsHtml(p);
   const body =
-    p.kind === "error"
+    p.kind === "error" || (!chips && p.detail)
       ? `<div class="detail">${escapeHtml(p.detail)}</div>`
       : chips
         ? `<div class="stages">${chips}</div>`

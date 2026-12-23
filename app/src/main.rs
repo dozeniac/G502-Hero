@@ -8,10 +8,12 @@ mod actions;
 mod aim;
 mod background;
 mod commands;
+mod finder;
 mod hotkeys;
 mod icon;
 mod palette;
 mod popup;
+mod raw_mouse;
 mod settings;
 mod stage_events;
 mod state;
@@ -67,6 +69,12 @@ fn main() {
             commands::refresh_receiver,
             commands::open_profiles_file,
             commands::preview_popup,
+            commands::finder_begin,
+            commands::finder_try_dpi,
+            commands::finder_end,
+            commands::finder_listen_for_turn,
+            commands::finder_counts,
+            commands::finder_pointer_acceleration,
         ])
         .setup(move |app| {
             let handle = app.handle();
@@ -93,6 +101,8 @@ fn main() {
             {
                 api.prevent_close();
                 let _ = win.hide();
+                finder::end(win.app_handle());
+                let _ = finder::listen_for_turn(win.app_handle(), false);
                 hotkeys::set_paused(win.app_handle(), false);
             }
         })

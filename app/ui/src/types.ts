@@ -59,3 +59,6 @@ export interface PopupPayload {
   /** 1-based stage to ring, if any. */
   current: number | null;
 }
+
+/** Measuring a full turn in a game (app/src/finder.rs). */
+export type TurnUpdate = { state: "started" } | { state: "done"; counts: number } | { state: "failed" };

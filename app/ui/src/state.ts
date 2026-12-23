@@ -3,6 +3,7 @@
 import type { Aim, AimButton, ProfileView, Snapshot } from "./types";
 
 export const GENERAL = "general";
+export const FINDER = "finder";
 export const DEFAULT_STAGES = [400, 800, 1600, 2400, 4800];
 /** Aim DPI suggested when the option is first turned on: a common steady-aim value. */
 export const DEFAULT_AIM_DPI = 400;
@@ -14,7 +15,7 @@ export const AIM_BUTTONS: ReadonlyArray<readonly [AimButton, string]> = [
 /** Ctrl+Alt+1 ... Ctrl+Alt+9 are handed to new profiles. */
 const AUTO_HOTKEY_SLOTS = 9;
 
-export type View = "profile" | typeof GENERAL | "empty";
+export type View = "profile" | typeof GENERAL | typeof FINDER | "empty";
 
 /** The profile as it was when the draft started, to tell user edits from outside changes. */
 interface DraftBase {

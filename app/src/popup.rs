@@ -68,6 +68,18 @@ impl Popup {
         }
     }
 
+    /// Two lines of text, for steps the user follows while another window has focus.
+    pub fn message(title: &str, detail: &str) -> Self {
+        Self {
+            kind: "stage",
+            title: title.into(),
+            detail: detail.into(),
+            stages: vec![],
+            color: palette::hex(palette::NEUTRAL),
+            current: None,
+        }
+    }
+
     pub fn error(title: &str, detail: &str) -> Self {
         Self { kind: "error", title: title.into(), detail: detail.into(), stages: vec![], color: String::new(), current: None }
     }

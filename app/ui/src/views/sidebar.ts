@@ -2,7 +2,7 @@
 import { icon, batteryIcon, LOGO } from "../icons";
 import { escapeHtml } from "../hotkey";
 import { stagesText } from "../dpi";
-import { ui, GENERAL } from "../state";
+import { ui, FINDER, GENERAL } from "../state";
 import type { ProfileView, ReceiverInfo } from "../types";
 
 function receiverHtml(r: ReceiverInfo): string {
@@ -59,6 +59,7 @@ export function render(root: HTMLElement): void {
       <button class="btn btn-ghost icon-btn" data-action="new" title="New profile">${icon("plus")}</button></div>
     <nav class="profile-list">${list}</nav>
     <div class="sidebar-foot">
+      <button class="nav-item" data-view="${FINDER}" aria-current="${ui.view === FINDER}">${icon("crosshair")}Find my DPI</button>
       <button class="nav-item" data-view="${GENERAL}" aria-current="${ui.view === GENERAL}">${icon("settings")}General</button>
     </div>`;
 }

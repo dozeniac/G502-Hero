@@ -35,7 +35,7 @@ pub fn start(app: &AppHandle) {
 
 fn on_stage(app: &AppHandle, stage: u8) {
     // While aiming the mouse sits on a borrowed stage; the stage to return to must not change.
-    if crate::aim::AIMING.load(std::sync::atomic::Ordering::SeqCst) {
+    if crate::aim::AIMING.load(std::sync::atomic::Ordering::SeqCst) || crate::finder::testing() {
         return;
     }
     let state = app.state::<AppState>();

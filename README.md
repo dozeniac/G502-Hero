@@ -33,6 +33,7 @@ Close Deltaco's own app first: both talk to the receiver.
 - Editor: name, 1-5 stages with sliders or typed DPI (snaps to valid values), hotkey recorder with conflict
   checks, duplicate, delete, `Ctrl+S`. General: next hotkey, popup on/off + preview, start with Windows,
   System/Dark/Light theme, receiver status.
+- **Find my DPI**: a test that finds your speed and makes profiles from it, see below.
 - Closing the window keeps it in the tray; Quit is in the tray menu. Starting it again shows the window.
 - Edits made with the CLI show up in the app within a second.
 
@@ -51,6 +52,22 @@ partials; colours, sizes and themes are SCSS maps in `styles/_tokens.scss`, emit
 
 App settings live next to the profiles in `%APPDATA%\dm220\app.toml`. Set `DM220_CONFIG_DIR` to keep both
 somewhere else (a portable setup, or a separate set of profiles; the screenshots use one).
+
+### Find my DPI
+
+![Find my DPI](docs/screenshots/finder-dark.png)
+
+Click **Find my DPI** at the bottom left and choose what you use the mouse for. The work test and the shooting test take
+about four minutes each. The app picks your two best speeds; try both and choose one, or take the average. Each profile
+gets that speed, a slower one and a faster one.
+
+For a certain game the app needs to know how fast you turn in it. Type your in-game sensitivity (Counter-Strike 2,
+Valorant, Apex Legends and Overwatch 2), or let the app measure one full turn, which works for any game where you can
+turn all the way around. After that, only the DPI changes and the game's settings stay as they are.
+
+The wizard is in `app/ui/src/finder` and each test is loaded when it is first used. `app/src/finder.rs` puts the
+test speeds on the mouse without saving them. To add a game, add it to `games.ts` with its degrees per count at
+sensitivity 1. `npm test` in `app/ui` checks the maths.
 
 ### Releases
 

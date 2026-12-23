@@ -102,6 +102,24 @@ pub fn refresh_receiver(app: &AppHandle) -> bool {
     changed
 }
 
+/// After the DPI finder tried values on the mouse: back to the active profile. Without one there is
+/// nothing to go back to, because the mouse does not report the stages it had.
+pub fn undo_temporary_dpi(app: &AppHandle) -> Result<()> {
+    let state = app.state::<AppState>();
+    let store = state.store.lock().unwrap().clone();
+    let Some(profile) = store.active.as_deref().and_then(|name| store.profiles.get(name)) else {
+        return Ok(());
+    };
+    let stage = {
+        let _device = state.device_lock.lock().unwrap();
+        let known = *state.current_stage.lock().unwrap();
+        Receiver::open()?.set_dpi_stages(&profile.stages, known.map_or(1, usize::from))?
+    };
+    crate::stage_events::note_own_switch(app, stage);
+    notify_changed(app);
+    Ok(())
+}
+
 /// Re-reads profiles.toml after an outside edit (CLI, text editor).
 pub fn reload_store(app: &AppHandle) -> Result<()> {
     let mut store = Store::load()?;

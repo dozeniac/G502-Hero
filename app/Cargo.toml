@@ -20,5 +20,9 @@ tauri-plugin-single-instance = "2"
 toml = "0.8"
 
 [target.'cfg(windows)'.dependencies]
-# Low-level mouse hook for hold-to-aim.
-windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_System_LibraryLoader"] }
+# Low-level mouse hook for hold-to-aim; raw input for the DPI finder.
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_System_LibraryLoader", "Win32_System_Threading", "Win32_UI_Input"] }
+
+[target.'cfg(windows)'.dev-dependencies]
+# Moves the pointer in the raw input test.
+windows-sys = { version = "0.59", features = ["Win32_UI_Input_KeyboardAndMouse"] }

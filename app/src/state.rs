@@ -15,6 +15,8 @@ use std::time::{Instant, SystemTime};
 pub enum HotkeyAction {
     Apply(String),
     Next,
+    /// Start or end measuring a full turn, for the DPI finder.
+    MeasureTurn,
 }
 
 #[derive(Debug, Clone, Default, Serialize, PartialEq, Eq)]
