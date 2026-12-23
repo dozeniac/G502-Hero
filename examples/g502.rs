@@ -101,6 +101,8 @@ fn buttons() -> Result<()> {
     let (mode, stage, dpi) = (mouse.mode()?, mouse.current_stage(), mouse.dpi()?);
     println!("Before: {dpi} DPI, {mode:?} mode, stage {stage:?}");
     println!("If you stop this test early, unplug the mouse and plug it back in.");
+    println!("This takes about two minutes. Press Enter to start.");
+    std::io::stdin().read_line(&mut String::new())?;
     let result = [Mode::Onboard, Mode::Host].into_iter().try_for_each(|m| ask_buttons(&mouse, m));
     // Put everything back whatever happened above. The stage goes before the DPI: it loads its own.
     let _ = mouse.set_button_spy(false);
