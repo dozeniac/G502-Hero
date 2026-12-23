@@ -2,14 +2,14 @@
 
 ## Overview
 
-A Windows tray app and a command-line tool for DPI profiles and hotkeys. It is a fork of `sysoutch/deltaco_mouse_software`, written for the Deltaco DM220. The goal of the fork is to replace Logitech G HUB for the wired Logitech G502 HERO. The tray app and the CLI still talk only to the DM220; the G502 code is a library module with a test tool.
+A Windows tray app and a command-line tool for DPI profiles and hotkeys. It is a fork of `sysoutch/deltaco_mouse_software`, written for the Deltaco DM220. The goal of the fork is to replace Logitech G HUB for the wired Logitech G502 HERO. Both mice work; if both are plugged in, the G502 is used.
 
 Stack: Rust (edition 2024), hidapi, Tauri 2 for the tray app, TypeScript and SCSS built with Vite for its UI. `DM220_CONFIG_DIR` moves the profiles and settings out of `%APPDATA%\dm220`.
 
 ## How to run
 
 ```powershell
-cargo test -p dm220                  # core library tests
+cargo test --workspace               # all tests; build the UI first (npm run build in app\ui)
 cargo run --example g502             # read the G502's settings, change nothing
 cargo run --example g502 test        # change the DPI for a moment and put it back
 cargo run --example g502 buttons     # guided: press buttons, see what the mouse reports
@@ -18,9 +18,15 @@ cargo tauri dev                      # run the tray app
 cargo tauri build                    # build the installer
 ```
 
+Without the Tauri CLI, `npm run build` in `app\ui` and then `cargo build -p dm220-app --features tauri/custom-protocol` gives a working `dm220-app.exe`.
+
 From Linux, the core library and examples cross-compile with `rustup target add x86_64-pc-windows-gnu`, the `gcc-mingw-w64-x86-64` package and `cargo build --example g502 --target x86_64-pc-windows-gnu`.
 
 ## Systems
+
+### Model layer (`src/mouse.rs`)
+
+The CLI and the app use `Mouse`, `MouseEvents` and `Model` and never a specific mouse. `Model` holds what differs for the user: name, DPI values, battery, and the settings window's texts. A profile is saved if any model supports its DPI values, and checked against the plugged-in model when it is applied.
 
 ### G502 HERO (`src/g502.rs`, `src/hidpp.rs`)
 
@@ -29,6 +35,10 @@ The mouse is USB `046D:C08B` and speaks Logitech's HID++ 2.0. `hidpp.rs` builds 
 - DPI is feature `0x2201`, profile memory and mode are feature `0x8100`.
 - In onboard mode the mouse follows the profile in its own memory. In host mode the PC is in charge.
 - In onboard mode the mouse reports stage changes made with its DPI buttons. The button spy, feature `0x8110`, reports every press as a bit mask.
+- When a profile is applied, the app switches the mouse to host mode, turns the button spy on and sets the DPI itself. The two DPI buttons (bits `0x80` up, `0x40` down) then step through the profile's stages and stop at the ends.
+- A G502 found in onboard mode while a profile is active gets the profile again. This covers replugging the mouse.
+- Quitting the app or deleting the active profile puts the mouse back in onboard mode. With no active profile the app leaves the mouse alone.
+- The CLI only sets the DPI, because nothing would handle the DPI buttons after it exits.
 - DPI changes work in both modes. The mouse accepts 100-25600 DPI in steps of 50 and has 11 buttons and 5 stored profiles.
 - The module never writes the mouse's memory. DPI and mode changes are lost when the mouse is unplugged.
 
@@ -44,5 +54,9 @@ The protocol, the app's features and the release steps are described in README.m
 
 ## Gotchas
 
+- In host mode the G502 ignores button assignments stored in its memory, such as macros made with G HUB. Each button then sends its plain mouse button.
+- If the app crashes, the G502 stays in host mode until it is unplugged or the app starts again.
+- On Windows every open handle to the G502 receives every reply, so `G502::call` clears old reports before it sends.
+- Sliders are coarser at high DPI when a mouse has many values (`sliderStops` in `app/ui/src/dpi.ts`). Typed values can be any valid DPI.
 - HID++ messages are big-endian, but the DPI values in the G502's profile memory are little-endian.
 - Windows shows the G502's vendor interface as separate collections per report size. The code uses only the 20-byte one (usage `FF00:0002`).

@@ -19,7 +19,7 @@ const ID_QUIT: &str = "quit";
 pub fn create(app: &AppHandle) -> tauri::Result<()> {
     TrayIconBuilder::with_id(TRAY_ID)
         .icon(icon::render(&IconState::Profile(palette::NEUTRAL)))
-        .tooltip("DM220")
+        .tooltip(app.state::<AppState>().model.lock().unwrap().name())
         .menu(&build_menu(app)?)
         // One click opens the profile menu: switching is the common job. Double-click edits.
         .show_menu_on_left_click(true)
@@ -40,14 +40,15 @@ pub fn refresh(app: &AppHandle) {
     let state = app.state::<AppState>();
     let store = state.store.lock().unwrap().clone();
     let receiver = state.receiver.lock().unwrap().clone();
+    let mouse = state.model.lock().unwrap().name();
     let color = store.active.as_deref().map_or(palette::NEUTRAL, |n| profile_color(&store, n));
     let icon_state = if receiver.connected { IconState::Profile(color) } else { IconState::Disconnected(color) };
     let _ = tray.set_icon(Some(icon::render(&icon_state)));
     let profile = store.active.as_deref().unwrap_or("no profile");
     let tooltip = match (receiver.connected, receiver.battery) {
-        (true, Some(b)) => format!("DM220 · {profile} · battery {b}%"),
-        (true, None) => format!("DM220 · {profile}"),
-        (false, _) => "DM220 · receiver not found".into(),
+        (true, Some(b)) => format!("{mouse} · {profile} · battery {b}%"),
+        (true, None) => format!("{mouse} · {profile}"),
+        (false, _) => "Mouse not found".into(),
     };
     let _ = tray.set_tooltip(Some(tooltip));
     if let Ok(menu) = build_menu(app) {
@@ -59,11 +60,12 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let state = app.state::<AppState>();
     let store = state.store.lock().unwrap().clone();
     let receiver = state.receiver.lock().unwrap().clone();
+    let mouse = state.model.lock().unwrap().name();
 
     let header_text = match (receiver.connected, receiver.battery) {
-        (true, Some(b)) => format!("DM220  ·  battery {b}%"),
-        (true, None) => "DM220  ·  connected".into(),
-        (false, _) => "DM220  ·  receiver not found".into(),
+        (true, Some(b)) => format!("{mouse}  ·  battery {b}%"),
+        (true, None) => format!("{mouse}  ·  connected"),
+        (false, _) => "Mouse not found".into(),
     };
     let header = MenuItem::with_id(app, "header", header_text, false, None::<&str>)?;
     let sep = || PredefinedMenuItem::separator(app);

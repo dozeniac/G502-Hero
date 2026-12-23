@@ -65,12 +65,17 @@ pub fn save_profile(
 
 #[tauri::command]
 pub fn delete_profile(app: AppHandle, state: State<AppState>, name: String) -> CmdResult {
+    let was_active;
     {
         let mut store = state.store.lock().unwrap();
+        was_active = store.active.as_deref() == Some(name.as_str());
         store.remove(&name).map_err(err)?;
         actions::save_store(&app, &store).map_err(err)?;
     }
     hotkeys::register_all(&app);
+    if was_active {
+        actions::spawn(actions::release_mouse);
+    }
     ok(&app)
 }
 

@@ -1,6 +1,7 @@
 # dm220
 
-DPI profiles for the **Deltaco Gaming DM220** wireless mouse (receiver USB `248A:5B2F`), as a replacement for Deltaco's own app:
+DPI profiles for the wired **Logitech G502 HERO** (USB `046D:C08B`) and the **Deltaco Gaming DM220** wireless mouse
+(receiver USB `248A:5B2F`), as a replacement for G HUB and Deltaco's own app:
 a tray app with global hotkeys, and a command-line tool. Both share one profiles file. Windows only.
 
 ![Profile editor (dark)](docs/screenshots/editor-dark.png)
@@ -17,7 +18,9 @@ The popup when a profile is switched (bottom of the screen, also over games):
 
 Get `DM220_*_x64-setup.exe` (tray app) or `dm220.exe` (command line) from the
 [latest release](https://github.com/sysoutch/deltaco_mouse_software/releases/latest).
-Close Deltaco's own app first: both talk to the receiver.
+Close G HUB or Deltaco's own app first: they control the same mouse.
+
+The details below were written for the DM220. DOCS.md explains how the G502 HERO differs.
 
 ## Tray app (`app/`, Tauri 2)
 

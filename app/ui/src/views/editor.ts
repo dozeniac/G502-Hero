@@ -2,29 +2,34 @@
 // page in place, so typing never loses focus; only structural changes re-render.
 import { icon } from "../icons";
 import { escapeHtml } from "../hotkey";
-import { nearestValid, indexOf, fillPercent } from "../dpi";
+import { nearestValid, sliderStops, indexOf, fillPercent } from "../dpi";
 import { $, $all, $maybe } from "../dom";
 import * as recorder from "../recorder";
 import { ui, draft, isDirty, savedProfile, AIM_BUTTONS } from "../state";
 
-/** LED colour the mouse shows for each stage, in stage order. */
+/** LED colour the DM220 shows for each stage, in stage order. */
 const LED_NAMES = ["Red", "Green", "Blue", "Magenta", "Yellow"];
+
+/** The small text under a stage that is in use by the profile. */
+function stageNote(i: number): string {
+  return ui.snap.mouse.stage_leds ? `${LED_NAMES[i]} LED` : "";
+}
 
 function stageRow(i: number): string {
   const d = draft();
-  const valid = ui.snap.valid_dpis;
+  const stops = sliderStops(ui.snap.valid_dpis);
   const off = i >= d.count;
   const dpi = d.stages[i];
   // The stage the mouse is on right now (DPI button or last switch), for the profile on the mouse.
   const current = !off && !!d.originalName && ui.snap.active === d.originalName && ui.snap.current_stage === i + 1;
-  const sub = off ? "Off" : current ? "In use now" : `${LED_NAMES[i]} LED`;
+  const sub = off ? "Off" : current ? "In use now" : stageNote(i);
   const disabled = off ? "disabled" : "";
   return `
     <div class="stage ${off ? "off" : ""} ${current ? "current" : ""}" data-stage="${i}" style="--led:var(--led-${i + 1})">
-      <span class="led" title="${LED_NAMES[i]} LED on the mouse"></span>
+      <span class="led" title="${ui.snap.mouse.stage_leds ? `${LED_NAMES[i]} LED on the mouse` : ""}"></span>
       <span class="stage-label">Stage ${i + 1}<small>${sub}</small></span>
-      <input class="slider" type="range" min="0" max="${valid.length - 1}" step="1" value="${indexOf(valid, dpi)}"
-        style="--fill:${fillPercent(valid, dpi)}%" data-i="${i}" ${disabled} aria-label="Stage ${i + 1} DPI">
+      <input class="slider" type="range" min="0" max="${stops.length - 1}" step="1" value="${indexOf(stops, dpi)}"
+        style="--fill:${fillPercent(stops, dpi)}%" data-i="${i}" ${disabled} aria-label="Stage ${i + 1} DPI">
       <label class="dpi-field">
         <input class="input dpi-input" type="number" inputmode="numeric" value="${dpi}" data-i="${i}" ${disabled}
           aria-label="Stage ${i + 1} DPI value"><span class="unit">DPI</span>
@@ -34,7 +39,7 @@ function stageRow(i: number): string {
 
 function aimCard(): string {
   const d = draft();
-  const valid = ui.snap.valid_dpis;
+  const stops = sliderStops(ui.snap.valid_dpis);
   const buttons = AIM_BUTTONS.map(
     ([v, l]) => `<button data-aim-button="${v}" aria-pressed="${d.aimButton === v}">${l}</button>`,
   ).join("");
@@ -43,8 +48,8 @@ function aimCard(): string {
       <div class="stage aim-row">
         <span class="aim-mark">${icon("crosshair", "icon-sm")}</span>
         <span class="stage-label">Aim<small>While held</small></span>
-        <input class="slider" id="aim-slider" type="range" min="0" max="${valid.length - 1}" step="1" value="${indexOf(valid, d.aimDpi)}"
-          style="--fill:${fillPercent(valid, d.aimDpi)}%" aria-label="Aim DPI">
+        <input class="slider" id="aim-slider" type="range" min="0" max="${stops.length - 1}" step="1" value="${indexOf(stops, d.aimDpi)}"
+          style="--fill:${fillPercent(stops, d.aimDpi)}%" aria-label="Aim DPI">
         <label class="dpi-field">
           <input class="input" id="aim-input" type="number" inputmode="numeric" value="${d.aimDpi}" aria-label="Aim DPI value"><span class="unit">DPI</span>
         </label>
@@ -69,9 +74,9 @@ function aimCard(): string {
 
 /** Points a slider and its number field at `dpi`, leaving the field alone while it is typed in. */
 function showDpi(slider: HTMLInputElement, field: HTMLInputElement, dpi: number): void {
-  const valid = ui.snap.valid_dpis;
-  slider.value = String(indexOf(valid, dpi));
-  slider.style.setProperty("--fill", `${fillPercent(valid, dpi)}%`);
+  const stops = sliderStops(ui.snap.valid_dpis);
+  slider.value = String(indexOf(stops, dpi));
+  slider.style.setProperty("--fill", `${fillPercent(stops, dpi)}%`);
   if (document.activeElement !== field) field.value = String(dpi);
 }
 
@@ -116,7 +121,7 @@ function headActions(): string {
     ${saved ? `<button class="btn btn-ghost icon-btn" data-action="duplicate" title="Duplicate profile">${icon("copy")}</button>` : ""}
     <button class="btn btn-ghost icon-btn danger" data-action="delete" title="${saved ? "Delete profile" : "Discard new profile"}">${icon("trash")}</button>
     <button class="btn btn-primary" data-action="apply" ${connected ? "" : "disabled"}
-      title="${connected ? "Write these stages to the mouse" : "Plug in the receiver to apply"}">
+      title="${connected ? "Write these stages to the mouse" : "Plug in the mouse to apply"}">
       ${icon("zap", "icon-sm")}<span class="btn-label">${label}</span><span class="btn-label-short">${short}</span></button>`;
 }
 
@@ -148,7 +153,7 @@ export function render(root: HTMLElement): void {
     .join("");
   const banner = ui.snap.receiver.connected
     ? ""
-    : `<div class="banner">${icon("plug")}<span class="banner-text"><b>Receiver not found.</b> Profiles still save; plug in the DM220 dongle to apply them.</span>
+    : `<div class="banner">${icon("plug")}<span class="banner-text"><b>Mouse not found.</b> Profiles still save; plug in the mouse or its receiver to apply them.</span>
          <button class="btn btn-outline" data-action="refresh">${icon("refresh", "icon-sm")}Retry</button></div>`;
   root.innerHTML = `
     <div class="view">
@@ -162,7 +167,7 @@ export function render(root: HTMLElement): void {
       <div id="name-msg"></div>
       <section class="card">
         <div class="card-head">
-          <div><h2>DPI stages</h2><p class="hint">The DPI button under the wheel steps through these in order.</p></div>
+          <div><h2>DPI stages</h2><p class="hint">${ui.snap.mouse.stage_button_text}</p></div>
           <div class="count-control">Stages<div class="segmented" role="group" aria-label="Stages in use">${counts}</div></div>
         </div>
         <div class="stages">${Array.from({ length: ui.snap.max_stages }, (_, i) => stageRow(i)).join("")}</div>
@@ -204,7 +209,7 @@ export function commitTyped(root: HTMLElement, i: number, raw: string): void {
   }
   setStage(root, i, result.snapped);
   field.value = String(result.snapped);
-  $(root, "#dpi-msg").innerHTML = snapNote(result.typed, result.snapped, " (it has 200–2400 and 3000–4800, in steps of 100)");
+  $(root, "#dpi-msg").innerHTML = snapNote(result.typed, result.snapped, ` (it has ${ui.snap.mouse.dpi_text})`);
 }
 
 export function setCount(root: HTMLElement, n: number): void {
@@ -214,7 +219,7 @@ export function setCount(root: HTMLElement, n: number): void {
     const i = Number(row.dataset.stage);
     const off = i >= n;
     row.classList.toggle("off", off);
-    $(row, ".stage-label small").textContent = off ? "Off" : `${LED_NAMES[i]} LED`;
+    $(row, ".stage-label small").textContent = off ? "Off" : stageNote(i);
     for (const el of $all<HTMLInputElement>(row, "input")) el.disabled = off;
   }
 }

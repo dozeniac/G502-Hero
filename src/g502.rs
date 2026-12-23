@@ -21,6 +21,13 @@ pub const FEATURE_DPI: u16 = 0x2201;
 pub const FEATURE_PROFILES: u16 = 0x8100;
 /// Reports every button press, whatever the button is set to do.
 pub const FEATURE_BUTTON_SPY: u16 = 0x8110;
+/// DPI values the sensor accepts, as the mouse reports them.
+pub const DPI_MIN: u32 = 100;
+pub const DPI_MAX: u32 = 25600;
+pub const DPI_STEP: u32 = 50;
+/// Bits of the two DPI buttons next to the left click in `Event::Buttons`.
+pub const BUTTON_DPI_UP: u16 = 0x80;
+pub const BUTTON_DPI_DOWN: u16 = 0x40;
 /// The G502 HERO has one sensor.
 const SENSOR: u8 = 0;
 
@@ -84,29 +91,35 @@ pub struct G502 {
 
 impl G502 {
     pub fn open() -> Result<Self> {
+        Self::find()?.ok_or_else(|| anyhow!("G502 HERO (USB 046D:C08B) not found. Is it plugged in?"))
+    }
+
+    /// Opens the mouse, or returns None if it is not plugged in.
+    pub fn find() -> Result<Option<Self>> {
         let api = HidApi::new().context("HID init failed")?;
-        let info = api
-            .device_list()
-            .find(|d| {
-                d.vendor_id() == VENDOR_ID
-                    && d.product_id() == PRODUCT_ID
-                    && d.usage_page() == USAGE_PAGE
-                    && d.usage() == USAGE_LONG
-            })
-            .ok_or_else(|| anyhow!("G502 HERO (USB 046D:C08B) not found. Is it plugged in?"))?;
+        let Some(info) = api.device_list().find(|d| {
+            d.vendor_id() == VENDOR_ID
+                && d.product_id() == PRODUCT_ID
+                && d.usage_page() == USAGE_PAGE
+                && d.usage() == USAGE_LONG
+        }) else {
+            return Ok(None);
+        };
         let dev = info.open_device(&api).context("Could not open the G502 HERO")?;
         let mut mouse = Self { dev, dpi_index: 0, profiles_index: 0, spy_index: 0 };
         mouse.dpi_index = mouse.feature_index(FEATURE_DPI)?;
         mouse.profiles_index = mouse.feature_index(FEATURE_PROFILES)?;
         mouse.spy_index = mouse.feature_index(FEATURE_BUTTON_SPY)?;
-        Ok(mouse)
+        Ok(Some(mouse))
     }
 
     fn call(&self, feature_index: u8, function: u8, params: &[u8]) -> Result<Params> {
         let request = hidpp::request(feature_index, function, params);
+        let mut buf = [0u8; hidpp::REPORT_LEN];
+        // Every open handle receives every reply: throw away what other handles asked for.
+        while self.dev.read_timeout(&mut buf, 0).context("Reading from the mouse failed")? > 0 {}
         self.dev.write(&request).context("Sending to the mouse failed")?;
         let end = Instant::now() + REPLY_TIMEOUT;
-        let mut buf = [0u8; hidpp::REPORT_LEN];
         while let Some(left) = end.checked_duration_since(Instant::now()) {
             let n = self.dev.read_timeout(&mut buf, left.as_millis() as i32).context("Reading from the mouse failed")?;
             match hidpp::parse_reply(&request, &buf[..n]) {

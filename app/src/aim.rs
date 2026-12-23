@@ -3,15 +3,18 @@
 //!
 //! A low-level mouse hook watches the buttons system-wide (games included) and never blocks
 //! clicks. The hook only queues press/release; a worker thread does the HID writes, keeping one
-//! receiver handle open so a switch is a single 33-byte write.
+//! handle open so a switch is a single write.
 //!
-//! The mouse loads a stage's DPI only when its current stage changes, so a switch is one write of
+//! The DM220 loads a stage's DPI only when its current stage changes, so there a switch writes
 //! the table with a different current stage: press puts the aim DPI into a stage other than the
 //! one the mouse is on and selects it; release writes the real table back on the original stage.
+//! The G502 HERO is simply given the new DPI.
 
+use crate::actions::active_profile;
 use crate::state::AppState;
-use dm220::device::Receiver;
-use dm220::profiles::{AimButton, Profile};
+use anyhow::Result;
+use dm220::mouse::Mouse;
+use dm220::profiles::AimButton;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::mpsc::{Receiver as Rx, Sender, channel};
@@ -64,7 +67,7 @@ fn queue(pressed: bool) {
 }
 
 fn run_worker(app: &AppHandle, rx: &Rx<bool>) {
-    let mut device: Option<Receiver> = None;
+    let mut device: Option<Mouse> = None;
     // Stage to return to on release.
     let mut home = 1usize;
     let mut held = false;
@@ -82,49 +85,37 @@ fn run_worker(app: &AppHandle, rx: &Rx<bool>) {
             AIMING.store(false, Ordering::SeqCst);
             continue;
         };
-        let (table, current) = if pressed {
+        let stages = &profile.stages;
+        let aim_dpi = if pressed {
             let Some(aim) = profile.aim else { continue };
-            home = state.current_stage.lock().unwrap().map_or(1, usize::from).clamp(1, profile.stages.len());
-            aim_table(&profile.stages, home, aim.dpi)
+            home = state.current_stage.lock().unwrap().map_or(1, usize::from).clamp(1, stages.len());
+            Some(aim.dpi)
         } else {
-            (profile.stages.clone(), home.min(profile.stages.len()))
+            None
         };
         let result = {
             let _lock = state.device_lock.lock().unwrap();
             *state.last_own_switch.lock().unwrap() = Some(Instant::now());
-            write(&mut device, &table, current)
+            with_mouse(&mut device, |mouse| match aim_dpi {
+                Some(dpi) => mouse.start_aim(stages, home, dpi),
+                None => mouse.end_aim(stages, home.min(stages.len())),
+            })
         };
         match result {
             Ok(()) => held = pressed,
-            // Receiver gone: drop the handle, reopen on the next click.
+            // Mouse gone: drop the handle, reopen on the next click.
             Err(_) => device = None,
         }
         AIMING.store(held, Ordering::SeqCst);
     }
 }
 
-fn active_profile(state: &AppState) -> Option<Profile> {
-    let store = state.store.lock().unwrap();
-    store.active.as_deref().and_then(|n| store.profiles.get(n)).cloned()
-}
-
-/// The table for aiming: the profile's stages (at least two), with the aim DPI in a stage other
-/// than `home` and that stage selected, so the mouse switches stage and loads it.
-fn aim_table(stages: &[u32], home: usize, aim_dpi: u32) -> (Vec<u32>, usize) {
-    let mut table = stages.to_vec();
-    if table.len() < 2 {
-        table.push(table[0]);
-    }
-    let aim_stage = if home == 1 { 2 } else { 1 };
-    table[aim_stage - 1] = aim_dpi;
-    (table, aim_stage)
-}
-
-fn write(device: &mut Option<Receiver>, stages: &[u32], current: usize) -> anyhow::Result<()> {
+/// Runs `action` on the open mouse, opening it first if needed.
+fn with_mouse(device: &mut Option<Mouse>, action: impl FnOnce(&mut Mouse) -> Result<()>) -> Result<()> {
     if device.is_none() {
-        *device = Some(Receiver::open()?);
+        *device = Some(Mouse::open()?);
     }
-    device.as_mut().expect("opened above").write_table(stages, current)
+    action(device.as_mut().expect("opened above"))
 }
 
 #[cfg(windows)]
@@ -180,17 +171,4 @@ mod hook {
 #[cfg(not(windows))]
 mod hook {
     pub fn run() {}
-}
-
-#[cfg(test)]
-mod tests {
-    use super::aim_table;
-
-    #[test]
-    fn aim_goes_to_another_stage() {
-        assert_eq!(aim_table(&[800, 1600, 3200], 1, 400), (vec![800, 400, 3200], 2));
-        assert_eq!(aim_table(&[800, 1600, 3200], 3, 400), (vec![400, 1600, 3200], 1));
-        // One-stage profiles get a second stage to switch to.
-        assert_eq!(aim_table(&[800], 1, 400), (vec![800, 400], 2));
-    }
 }

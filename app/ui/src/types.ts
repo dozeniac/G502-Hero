@@ -26,6 +26,19 @@ export interface ReceiverInfo {
   error: string | null;
 }
 
+/** The mouse that is plugged in, or was last. */
+export interface MouseView {
+  name: string;
+  /** Has a battery and a USB receiver. */
+  wireless: boolean;
+  /** Shows each stage in its own LED colour. */
+  stage_leds: boolean;
+  /** The DPI values it supports, in words. */
+  dpi_text: string;
+  /** What the mouse's DPI buttons do with a profile's stages. */
+  stage_button_text: string;
+}
+
 export interface Settings {
   theme: Theme;
   show_popup: boolean;
@@ -39,6 +52,7 @@ export interface Snapshot {
   next_hotkey: string | null;
   next_hotkey_error: string | null;
   receiver: ReceiverInfo;
+  mouse: MouseView;
   settings: Settings;
   autostart: boolean;
   valid_dpis: number[];

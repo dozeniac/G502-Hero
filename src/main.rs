@@ -1,14 +1,14 @@
-//! dm220: set DPI stages and switch sensitivity profiles on a Deltaco Gaming DM220 mouse,
-//! without Deltaco's own software.
+//! dm220: set DPI stages and switch sensitivity profiles on a Logitech G502 HERO or a Deltaco
+//! Gaming DM220, without the maker's own software.
 
 use anyhow::{Result, anyhow};
 use clap::{Parser, Subcommand};
-use dm220::device::Receiver;
+use dm220::mouse::{Model, Mouse};
 use dm220::profiles::{Aim, Profile, Store};
 use dm220::protocol;
 
 #[derive(Parser)]
-#[command(version, about = "DPI profiles for the Deltaco Gaming DM220 mouse")]
+#[command(version, about = "DPI profiles for the Logitech G502 HERO and the Deltaco Gaming DM220")]
 struct Cli {
     #[command(subcommand)]
     command: Command,
@@ -16,7 +16,7 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Show receiver firmware, battery and the active profile.
+    /// Show the mouse, its battery and firmware if it reports them, and the active profile.
     Status,
     /// List saved profiles.
     List,
@@ -50,7 +50,7 @@ enum Command {
         #[arg(required = true, num_args = 1..=protocol::STAGE_COUNT)]
         dpi: Vec<u32>,
     },
-    /// Print every DPI value the sensor supports.
+    /// Print the DPI values each mouse supports.
     Dpis,
 }
 
@@ -64,13 +64,19 @@ fn main() {
 fn run(cli: Cli) -> Result<()> {
     match cli.command {
         Command::Status => {
-            let status = Receiver::open()?.status()?;
+            let mut mouse = Mouse::open()?;
+            let status = mouse.status()?;
             let store = Store::load()?;
-            println!("Receiver firmware: {}", status.firmware);
-            println!("Battery:           {}%", status.battery_percent);
+            println!("Mouse:          {}", mouse.model().name());
+            if let Some(firmware) = status.firmware {
+                println!("Firmware:       {firmware}");
+            }
+            if let Some(battery) = status.battery_percent {
+                println!("Battery:        {battery}%");
+            }
             match &store.active {
-                Some(name) => println!("Active profile:    {name} {}", stages_text(&store.get(name)?.stages)),
-                None => println!("Active profile:    none set by this tool yet"),
+                Some(name) => println!("Active profile: {name} {}", stages_text(&store.get(name)?.stages)),
+                None => println!("Active profile: none set by this tool yet"),
             }
         }
         Command::List => {
@@ -130,18 +136,19 @@ fn run(cli: Cli) -> Result<()> {
             println!("Deleted '{name}'.");
         }
         Command::Set { dpi } => {
-            Profile::new(dpi.clone()).validate()?;
-            let mut rx = Receiver::open()?;
-            let stage = current_stage(&mut rx);
-            rx.set_dpi_stages(&dpi, stage)?;
+            let mut mouse = Mouse::open()?;
+            mouse.model().check(&Profile::new(dpi.clone()))?;
+            let stage = current_stage(&mut mouse);
+            mouse.set_dpi_stages(&dpi, stage)?;
             let mut store = Store::load()?;
             store.active = None;
             store.save()?;
             println!("Mouse set to {}", stages_text(&dpi));
         }
         Command::Dpis => {
-            let all: Vec<String> = protocol::all_valid_dpis().map(|d| d.to_string()).collect();
-            println!("{}", all.join(" "));
+            for model in Model::ALL {
+                println!("{}: {}", model.name(), model.dpi_text());
+            }
         }
     }
     Ok(())
@@ -149,19 +156,19 @@ fn run(cli: Cli) -> Result<()> {
 
 fn apply(store: &mut Store, name: &str) -> Result<()> {
     let profile = store.get(name)?.clone();
-    profile.validate()?;
-    let mut rx = Receiver::open()?;
-    let stage = current_stage(&mut rx);
-    rx.set_dpi_stages(&profile.stages, stage)?;
+    let mut mouse = Mouse::open()?;
+    mouse.model().check(&profile)?;
+    let stage = current_stage(&mut mouse);
+    mouse.set_dpi_stages(&profile.stages, stage)?;
     store.active = Some(name.to_string());
     store.save()?;
     println!("Applied '{name}': {}", stages_text(&profile.stages));
     Ok(())
 }
 
-/// Stage to keep the mouse on: the one the receiver last saw, else stage 1.
-fn current_stage(rx: &mut Receiver) -> usize {
-    rx.status().ok().and_then(|s| s.stage).map_or(1, usize::from)
+/// Stage to keep the mouse on: the one it reports, else stage 1.
+fn current_stage(mouse: &mut Mouse) -> usize {
+    mouse.status().ok().and_then(|s| s.stage).map_or(1, usize::from)
 }
 
 fn stages_text(stages: &[u32]) -> String {
